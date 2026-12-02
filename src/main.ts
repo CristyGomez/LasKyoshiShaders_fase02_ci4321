@@ -23,28 +23,25 @@ import { createPlane, createBox, createCylinder, createCrescent, createSphere } 
 import { Mesh, drawPart } from './mesh';
 
 import {
-		tank_m, 
-		updateTankMatrices,
-		barrelTip, 
-		barrelDirection,
-		BODY_PARTS,
-		BODY_SIZE,
-		TURRET_RADIUS, TURRET_LENGTH,
-		BARREL_RADIUS, BARREL_LENGTH,
-		TRACK_SIZE,
-		EXHAUST_RADIUS, EXHAUST_HEIGHT,
-		CRESCENT_RADIUS, CRESCENT_WIDTH,
-		EMBLEM_CIRCLE_RADIUS, EMBLEM_CIRCLE_HEIGHT,
-		TANK_COLOR,
-		DETAIL_COLOR,
-		EMBLEM_COLOR,
-		CRESCENT_OFFSET,
-		EMBLEM_CIRCLE_OFFSET,
-		POWER_BAR_SIZE,
-		POWER_LEVELS,
-		POWER_BAR_OFFSETS,
-		POWER_ON_COLOR,
-		POWER_OFF_COLOR
+    updateTankMatrices,
+    setupTankMeshes,
+    updateTankPower,
+    drawTank,
+    barrelTip,
+    barrelDirection,
+    BODY_SIZE,
+    TURRET_RADIUS,
+    TURRET_LENGTH,
+    BARREL_RADIUS,
+    BARREL_LENGTH,
+    TRACK_SIZE,
+    EXHAUST_RADIUS,
+    EXHAUST_HEIGHT,
+    CRESCENT_RADIUS,
+    CRESCENT_WIDTH,
+    EMBLEM_CIRCLE_RADIUS,
+    EMBLEM_CIRCLE_HEIGHT,
+    POWER_BAR_SIZE
 } from './tank';
 import { resetTargets, TARGET_COLOR, TARGET_RADIUS, targets } from './targets';
 import {
@@ -282,49 +279,95 @@ function resetGame(): void {
 	ball.mode = 'ready';
 	resetTargets();
 }
-// Loop phase 2. 
+// Actualiza el estado del juego en cada frame
 function update(dt: number): void {
 
-	// Movimiento horizontal, limitado entre MIN_X y MAX_X.
-	if (leftPressed) state.posX -= TANK_SPEED * dt;
-	if (rightPressed) state.posX += TANK_SPEED * dt;
+    // ----- Movimiento horizontal del tanque -----
+    // Calculamos cuanto puede desplazarse en este frame
+    const displacement = TANK_SPEED * dt;
+    if (leftPressed) {
+        state.posX -= displacement;
+    }
+    if (rightPressed) {
+        state.posX += displacement;
+    }
+    // Evitamos que el tanque sobrepase los limites
+    if (state.posX < MIN_X) {
+        state.posX = MIN_X;
+    }
+    if (state.posX > MAX_X) {
+        state.posX = MAX_X;
+    }
 
-	if (state.posX < MIN_X) state.posX = MIN_X 
-	if (state.posX > MAX_X) state.posX = MAX_X 
+    // ----- Elevacion del cañon -----
+    // Calculamos cuanto puede cambiar el angulo en este frame
+    const elevationAmount = ELEVATION_SPEED * dt;
 
-	// cañon elevacion
-	if (upPressed) state.elevation += ELEVATION_SPEED * dt;
-	if (downPressed) state.elevation -= ELEVATION_SPEED * dt;
+    if (upPressed) {
+        state.elevation += elevationAmount;
+    }
+    if (downPressed) {
+        state.elevation -= elevationAmount;
+    }
+    // Limitamos la elevacion entre 5 y 90 grados
+    if (state.elevation < MIN_ELEVATION) {
+        state.elevation = MIN_ELEVATION;
+    }
+    if (state.elevation > MAX_ELEVATION) {
+        state.elevation = MAX_ELEVATION;
+    }
 
-	if (state.elevation < MIN_ELEVATION) state.elevation = MIN_ELEVATION 
-	if (state.elevation > MAX_ELEVATION) state.elevation = MAX_ELEVATION 
+    // ----- Actualizacion del tanque -----
 
-	updateTankMatrices(state.posX, state.elevation);
-	// Direccion del cañon en este frame (la usan el disparo y la trayectoria)
-	barrelDirection(aimDirection);
- 
-	// ----- Proyectil -----
-	if (ball.mode === 'ready') {
-		// En reposo: la bala acompaña la punta del cañon.
-		barrelTip(ball.position);
- 
-		// Espacio: solo dispara si la bala esta disponible.
-		if (state.fire) fire(aimDirection, state.power);
-	}
- 
-	if (ball.mode === 'flying') {
-		// Si toco el suelo vuelve a 'ready', y la ponemos en la punta este mismo frame
-		if (!updateFlight(dt)) barrelTip(ball.position);
-	}
-	state.fire = false; // el disparo se consume, haya salido o no
- 
-	// ----- Trayectoria (vista previa) -----
-	// Misma formula que el vuelo, desde la punta del cañon con la fuerza actual
-	barrelTip(aimStart);
-	launchVelocity(aimVelocity, aimDirection, state.power);
-	trajectoryCount = computeTrajectory(trajectoryPoints, aimStart, aimVelocity);
-	clearInput() 
+    //actualizamos las matrices locales y globales de todas las piezas mediante el arbol de escena
+    updateTankMatrices(state.posX, state.elevation);
 
+    // Actualizamos los colores de las barras de fuerza
+    updateTankPower(state.power);
+
+    //obtenemos la direccion actual del cañon
+    barrelDirection(aimDirection);
+
+    // ----- Proyectil -----
+
+    //si la bala esta disponible, acompaña al cañon
+    if (ball.mode === 'ready') {
+
+        //colocamos la bala en la punta del cañon
+        barrelTip(ball.position);
+
+        //si el jugador solicito un disparo, lanzamos la bala con la direccion y fuerza actuales
+        if (state.fire) {
+            fire(aimDirection, state.power);
+        }
+    }
+
+    //si la bala esta en el aire, actualizamos su movimiento
+    if (ball.mode === 'flying') {
+        // La funcion devuelve false cuando termina el vuelo
+        const stillFlying = updateFlight(dt);
+        // Si termino el vuelo, regresamos la bala al cañon
+        if (!stillFlying) {
+            barrelTip(ball.position);
+        }
+    }
+
+    // consumimos la solicitud de disparo
+    state.fire = false;
+
+    // ----- Vista previa de la trayectoria -----
+    //obtenemos la posicion inicial de un posible disparo
+    barrelTip(aimStart);
+    //calculamos la velocidad inicial segun la direccion del cañon y el nivel de fuerza seleccionado
+    launchVelocity(aimVelocity, aimDirection, state.power);
+    //calculamos los puntos que forman la trayectoria
+    trajectoryCount = computeTrajectory(
+        trajectoryPoints,
+        aimStart,
+        aimVelocity
+    );
+    //Limpiamos las entradas que ya fueron procesadas
+    clearInput();
 }
 
 // Loop phase 3. Draw the current state. render reads the state and never changes it.
@@ -340,32 +383,8 @@ function render(gl: WebGL2RenderingContext, ff: FF, meshes: Meshes, trajectory: 
 	// Suelo
   	drawPart(gl, ff, meshes.ground, identity, GROUND_COLOR);
 
-	// Tanque
-	drawPart(gl, ff, meshes.body, 	tank_m.base,   TANK_COLOR);
-	drawPart(gl, ff, meshes.turret, tank_m.turret, TANK_COLOR);
-	drawPart(gl, ff, meshes.barrel, tank_m.barrel, TANK_COLOR);
-
-	// Esto tal vez deberiamos ver si va en otra parte
-	// Orugas y escapes del tanque
-	for (const part of BODY_PARTS) {
-		mat4.translate(partMatrix, tank_m.base, part.offset);
-		drawPart(gl, ff, meshes[part.mesh], partMatrix, DETAIL_COLOR);
-	}
-
-	// Emblema sobre el techo
-	mat4.translate(partMatrix, tank_m.base, CRESCENT_OFFSET);
-	drawPart(gl, ff, meshes.crescent, partMatrix, EMBLEM_COLOR);
-	mat4.translate(partMatrix, tank_m.base, EMBLEM_CIRCLE_OFFSET);
-	drawPart(gl, ff, meshes.emblemCircle, partMatrix, EMBLEM_COLOR);
-
-	// Indicador de fuerza
-	for (let i = 0; i < POWER_LEVELS; i++) {
-		// lo movemos con la base del tanque
-		mat4.translate(partMatrix, tank_m.base, POWER_BAR_OFFSETS[i]);
-		// escogemos el color dependiendo de si el nivel de fuerza esta activo o no
-		const color = i < state.power ? POWER_ON_COLOR : POWER_OFF_COLOR;
-		drawPart(gl, ff, meshes.powerBar, partMatrix, color);
-	}
+	// Dibujamos todas las piezas del tanque recorriendo su arbol de escena
+	drawTank(gl, ff);
 
 	// Objetivos los que siguen vivos.
 	for (const target of targets) {
@@ -416,6 +435,9 @@ function run(canvas: HTMLCanvasElement): void {
 		target: createSphere(gl, TARGET_RADIUS),
 		ball: createSphere(gl, BALL_RADIUS),
 	}
+
+	//Asignamos las mallas creadas a los nodos del tanque
+	setupTankMeshes(meshes);
 
 	const trajectory = new TrajectoryLine(gl, TRAJECTORY_MAX_POINTS);
 

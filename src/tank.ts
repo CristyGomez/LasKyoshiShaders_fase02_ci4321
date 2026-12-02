@@ -2,6 +2,9 @@
 // update usa estas matrices (la bala necesita la punta del cañón) y render las lee para dibujar.
 import { mat4, vec3 } from 'gl-matrix';
 import { SceneNode } from './sceneNode';
+import type { Mesh } from './mesh';
+import type { FixedFunction } from './vendor/ff/ff';
+
 
 type Vector3 = readonly [number, number, number];
 
@@ -122,13 +125,77 @@ baseNode.addChild(turretPivotNode);
 turretPivotNode.addChild(turretNode);
 turretPivotNode.addChild(barrelNode);
 
-// Ahora estas matrices pertenecen a los nodos
-export const tank_m = {
-    base: baseNode.worldMatrix,
-    turretPivot: turretPivotNode.worldMatrix,
-    turret: turretNode.worldMatrix,
-    barrel: barrelNode.worldMatrix,
-};
+//arreglo que guarda los nodos de las piezas fijas junto con el nombre de la malla que utiliza cada una
+export const bodyPartNodes: {
+    mesh: BodyPartMesh;
+    node: SceneNode;
+}[] = [];
+
+//creamos un nodo para cada oruga y escape
+for (const part of BODY_PARTS) {
+
+    const partNode = new SceneNode(part.mesh);
+
+    // Colocamos la pieza respecto al centro del cuerpo
+    mat4.fromTranslation(
+        partNode.localMatrix,
+        part.offset
+    );
+
+    // La pieza debe acompañar al cuerpo del tanque, por eso la agregamos como hija de la base
+    baseNode.addChild(partNode);
+
+    // Guardamos el nodo y el nombre de su malla para poder dibujarlo posteriormente
+    bodyPartNodes.push({
+        mesh: part.mesh,
+        node: partNode
+    });
+}
+
+// NODOS DEL EMBLEMA
+
+// Creamos los dos nodos que forman el emblema
+export const crescentNode = new SceneNode('Media luna');
+export const emblemCircleNode = new SceneNode('Circulo del emblema');
+
+// Colocamos la media luna respecto al cuerpo
+mat4.fromTranslation(
+    crescentNode.localMatrix,
+    CRESCENT_OFFSET
+);
+
+// Colocamos el circulo respecto al cuerpo
+mat4.fromTranslation(
+    emblemCircleNode.localMatrix,
+    EMBLEM_CIRCLE_OFFSET
+);
+
+// Ambas piezas deben acompañar al cuerpo del tanque
+baseNode.addChild(crescentNode);
+baseNode.addChild(emblemCircleNode);
+
+
+//NODOS DE FUERZA
+
+// Arreglo donde guardaremos los nodos de las barras
+export const powerBarNodes: SceneNode[] = [];
+// Creamos un nodo para cada barra de fuerza
+for (let i = 0; i < POWER_LEVELS; i++) {
+
+    const barNode = new SceneNode('Barra ' + (i + 1));
+
+    // Colocamos la barra respecto al cuerpo
+    mat4.fromTranslation(
+        barNode.localMatrix,
+        POWER_BAR_OFFSETS[i]
+    );
+
+    // La barra depende del cuerpo del tanque
+    baseNode.addChild(barNode);
+
+    // Guardamos el nodo para utilizarlo posteriormente
+    powerBarNodes.push(barNode);
+}
 
 // Actualiza las transformaciones locales de las piezas y luego calcula sus transformaciones globales
 export function updateTankMatrices(
@@ -185,20 +252,114 @@ export function updateTankMatrices(
     baseNode.updateWorldMatrix();
 }
 
-// Punta del cañón en coordenadas del mundo: ahi va la bala
+//punta del cañon en coordenadas globales
 export function barrelTip(out: vec3): vec3 {
-    // En el espacio local del cilindro, la punta está en +Y, a media longitud del centro.
-    return vec3.transformMat4(out, [0, BARREL_LENGTH / 2, 0], tank_m.barrel);
+    // Vector que representa la punta del cañon respecto al centro de su cilindro.
+    const localTip = vec3.fromValues(
+        0,BARREL_LENGTH / 2,0
+    );
+    //transformamos la punta del espacio local al espacio global utilizando el nodo del cañon
+    vec3.transformMat4(
+        out,
+        localTip,
+        barrelNode.worldMatrix
+    );
+
+    return out;
 }
 
-// Base del cañón en coordenadas del mundo (el extremo pegado a la torreta).
+// Base del cañon en coordenadas globales
 const barrelBase = vec3.create();
 
-// Dirección hacia donde apunta el cañón, en el mundo y de largo 1
-// Es la resta punta - base, normalizada
+//calcula la direccion hacia donde apunta el cañon
 export function barrelDirection(out: vec3): vec3 {
-    vec3.transformMat4(barrelBase, [0, -BARREL_LENGTH / 2, 0], tank_m.barrel);
+    // Vector que representa la base del cañon respecto al centro de su cilindro.
+    const localBase = vec3.fromValues(
+        0, -BARREL_LENGTH / 2, 0
+    );
+    //calculamos la posicion global de la base
+    vec3.transformMat4(
+        barrelBase,
+        localBase,
+        barrelNode.worldMatrix
+    );
+    //calculamos la posicion global de la punta
     barrelTip(out);
+    // Restamos la base a la punta para obtener la direccion
     vec3.subtract(out, out, barrelBase);
-    return vec3.normalize(out, out);
+    //hacemos que el vector tenga longitud 1
+    vec3.normalize(out, out);
+    return out;
+}
+
+// primero creamos la estructura del tanque y después le asignamos su geometría, estamos reutilizando las mallas que ya tenemos
+
+// Asigna la geometria y los colores a los nodos del tanque
+// Recibe las mallas que fueron creadas en main.ts
+export function setupTankMeshes(meshes: {
+    body: Mesh;
+    turret: Mesh;
+    barrel: Mesh;
+    track: Mesh;
+    exhaust: Mesh;
+    crescent: Mesh;
+    emblemCircle: Mesh;
+    powerBar: Mesh;
+}): void {
+
+    // Cuerpo del tanque
+    baseNode.mesh = meshes.body;
+    baseNode.color = TANK_COLOR;
+
+    // Torreta
+    turretNode.mesh = meshes.turret;
+    turretNode.color = TANK_COLOR;
+
+    // Cañon
+    barrelNode.mesh = meshes.barrel;
+    barrelNode.color = TANK_COLOR;
+
+    // Orugas y escapes
+    for (const part of bodyPartNodes) {
+
+        part.node.mesh = meshes[part.mesh];
+        part.node.color = DETAIL_COLOR;
+    }
+
+    // Media luna del emblema
+    crescentNode.mesh = meshes.crescent;
+    crescentNode.color = EMBLEM_COLOR;
+
+    // Circulo del emblema
+    emblemCircleNode.mesh = meshes.emblemCircle;
+    emblemCircleNode.color = EMBLEM_COLOR;
+
+    // Barras de fuerza
+    for (const barNode of powerBarNodes) {
+
+        barNode.mesh = meshes.powerBar;
+        barNode.color = POWER_OFF_COLOR;
+    }
+}
+
+//Actualiza el color de las barras segun la fuerza elegida
+//esta función permite dibujar el tanque completo sin que main.ts tenga que conocer todos sus nodos
+export function updateTankPower(power: number): void {
+    for (let i = 0; i < powerBarNodes.length; i++) {
+        const barNode = powerBarNodes[i];
+        if (i < power) {
+            barNode.color = POWER_ON_COLOR;
+        } else {
+            barNode.color = POWER_OFF_COLOR;
+        }
+    }
+}
+
+// Dibuja todas las piezas del tanque recorriendo el arbol de escena desde el nodo principal.
+export function drawTank(
+    gl: WebGL2RenderingContext,
+    ff: FixedFunction
+): void {
+
+    baseNode.draw(gl, ff);
 }

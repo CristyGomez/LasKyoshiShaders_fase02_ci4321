@@ -1,4 +1,6 @@
 import { mat4 } from 'gl-matrix';
+import { Mesh, drawPart } from './mesh';
+import type { Color, FixedFunction } from './vendor/ff/ff';
 
 // Representa un nodo dentro del árbol de escena.
 //con esta clase nos permitira crear loos nodos que necesitemos para crear un arbol de escena
@@ -12,6 +14,14 @@ export class SceneNode {
 
     // Lista de nodos hijos que dependen de este nodo
     children: SceneNode[] = [];
+
+    // Malla que representa la geometria del nodo
+    // Puede ser null si el nodo no tiene geometria
+    mesh: Mesh | null = null;
+
+    // Color con el que se dibujara el nodo
+    // Inicialmente no tiene un color asignado
+    color: Color | null = null;
 
     // Nombre que permite identificar el nodo
     name: string;
@@ -49,5 +59,27 @@ export class SceneNode {
             //Cada hijo recibe nuestra matriz global para calcular su propia transformación
             child.updateWorldMatrix(this.worldMatrix);
         }
-}
+    }
+
+    // Dibuja el nodo actual y posteriormente todos sus hijos
+    draw(gl: WebGL2RenderingContext, ff: FixedFunction): void {
+
+        // Solo dibujamos el nodo si tiene una malla y un color asignado
+        if (this.mesh !== null && this.color !== null) {
+
+            drawPart(
+                gl,
+                ff,
+                this.mesh,
+                this.worldMatrix,
+                this.color
+            );
+        }
+
+        // Recorremos los hijos para dibujarlos tambien
+        for (const child of this.children) {
+
+            child.draw(gl, ff);
+        }
+    }
 }
