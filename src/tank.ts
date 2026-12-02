@@ -1,6 +1,7 @@
 // Aqui estan las medidas, colores, piezas y transformaciones del tanque
 // update usa estas matrices (la bala necesita la punta del cañón) y render las lee para dibujar.
 import { mat4, vec3 } from 'gl-matrix';
+import { SceneNode } from './sceneNode';
 
 type Vector3 = readonly [number, number, number];
 
@@ -106,33 +107,82 @@ export const EMBLEM_CIRCLE_OFFSET: Vector3 = [0, EMBLEM_Y, EMBLEM_Z + 0.06];
 
 const DEG = Math.PI / 180;
 
-// Matrices de cada pieza. Se crean una vez y se recalculan en cada frame. 
+// Creamos un nodo para cada pieza principal del tanque
+const baseNode = new SceneNode('Cuerpo');
+const turretPivotNode = new SceneNode('Pivote de torreta');
+const turretNode = new SceneNode('Torreta');
+const barrelNode = new SceneNode('Cañon');
+
+// Establecemos las relaciones entre las piezas
+
+// El pivote depende del cuerpo del tanque
+baseNode.addChild(turretPivotNode);
+
+// La torreta y el cañon dependen del pivote
+turretPivotNode.addChild(turretNode);
+turretPivotNode.addChild(barrelNode);
+
+// Ahora estas matrices pertenecen a los nodos
 export const tank_m = {
-    base: mat4.create(),        // cuerpo
-    turretPivot: mat4.create(), // pivote de la torreta, para girar el cañon y la torreta juntos )?
-    turret: mat4.create(),      // torreta
-    barrel: mat4.create(),      // cañon
+    base: baseNode.worldMatrix,
+    turretPivot: turretPivotNode.worldMatrix,
+    turret: turretNode.worldMatrix,
+    barrel: barrelNode.worldMatrix,
 };
 
-// OJO HAY QUE REVISAR 
-// Funcion que actualiza las matrices de cada pieza del tanque siguiendo una jerarquia de transformaciones
-// 1. Cuerpo 2. Pivote de la torreta 3. Torreta 4. Cañon
-export function updateTankMatrices(new_posX: number, elevationDeg: number): void {
+// Actualiza las transformaciones locales de las piezas y luego calcula sus transformaciones globales
+export function updateTankMatrices(
+    new_posX: number,
+    elevationDeg: number
+): void {
 
-    // El cuerpo solo se desplaza de forma horzontal (en X)
-    mat4.fromTranslation(tank_m.base, [new_posX, BODY_HALF_H, 0]);
+    // Convertimos el angulo de elevacion a radianes
+    const elevationRad = elevationDeg * DEG;
 
-    // Pivote de la torreta
-    mat4.translate(tank_m.turretPivot, tank_m.base, [0, BODY_HALF_H + TURRET_RADIUS, 0]);
-    mat4.rotateX(tank_m.turretPivot, tank_m.turretPivot, elevationDeg * DEG);
+    // 1. Posicion del cuerpo del tanque
+    // Lo elevamos media altura para apoyarlo sobre el suelo
+    mat4.fromTranslation(
+        baseNode.localMatrix,
+        [new_posX, BODY_HALF_H, 0]
+    );
 
-    // Para la torreta hacemos un cilindro vertical y lo acostamos a lo largo de X (creo)
-    mat4.rotateZ(tank_m.turret, tank_m.turretPivot, Math.PI / 2);
+    // 2. Posicion del pivote respecto al cuerpo
+    // Lo colocamos encima del cuerpo del tanque
+    mat4.fromTranslation(
+        turretPivotNode.localMatrix,
+        [0, BODY_HALF_H + TURRET_RADIUS, 0]
+    );
 
-    // Cañon se acuesta hacia -Z y lo adelantamos media longitud,
-    // para que su base quede en el pivote y gire desde ahí.
-    mat4.rotateX(tank_m.barrel, tank_m.turretPivot, -Math.PI / 2);
-    mat4.translate(tank_m.barrel, tank_m.barrel, [0, BARREL_LENGTH / 2, 0]);
+    // Aplicamos la elevacion alrededor del eje X
+    mat4.rotateX(
+        turretPivotNode.localMatrix,
+        turretPivotNode.localMatrix,
+        elevationRad
+    );
+
+    // 3. Orientacion de la torreta respecto al pivote
+    // Acostamos el cilindro a lo largo del eje X
+    mat4.fromZRotation(
+        turretNode.localMatrix,
+        Math.PI / 2
+    );
+
+    // 4. Orientacion del cañon respecto al pivote
+    // Acostamos el cilindro para que apunte hacia -Z
+    mat4.fromXRotation(
+        barrelNode.localMatrix,
+        -Math.PI / 2
+    );
+
+    // Desplazamos el cañon media longitud para que uno de sus extremos quede unido al pivote
+    mat4.translate(
+        barrelNode.localMatrix,
+        barrelNode.localMatrix,
+        [0, BARREL_LENGTH / 2, 0]
+    );
+
+    // 5. Actualizamos las matrices globales de todo el arbol, comenzando desde el cuerpo
+    baseNode.updateWorldMatrix();
 }
 
 // Punta del cañón en coordenadas del mundo: ahi va la bala
