@@ -57,6 +57,7 @@ import {
 		launchVelocity, computeTrajectory, TRAJECTORY_MAX_POINTS,GRAVITY
 } from './projectile';
 import { TrajectoryLine, TRAJECTORY_COLOR } from './trajectory';
+import { CAMERA_MODES, computeCamera, applyViewMatrix } from './cameras';
 
 // ============================== TIPOS ==============================
 type FF = ReturnType<typeof createFixedFunction>;
@@ -108,6 +109,12 @@ const MAX_ELEVATION = 90
 
 // no se si esto funcione
 const ELEVATION_SPEED = 45;
+
+// Vectores y matrices de cámara reutilizables por frame
+const camEye = vec3.create();
+const camTarget = vec3.create();
+const viewMatrix = mat4.create();
+let showCrosshair = false;
 
 // ============================== FUNCIONES ==============================
 
@@ -315,7 +322,7 @@ function processInput(): void {
 	if (d3Pressed) state.power = 3;
 	if (fPressed) state.power = (state.power % 3) + 1; 
 
-	if (cPressed) state.cameraIndex = (state.cameraIndex + 1) % 3;
+	if (cPressed) state.cameraIndex = (state.cameraIndex + 1) % CAMERA_MODES.length;
   	
 	// if (vPressed) state.colorIndex = (state.colorIndex + 1) % COLOR_VARIANTS.length;
 
@@ -343,7 +350,7 @@ function resetGame(): void {
 	resetTargets();
 }
 // Actualiza el estado del juego en cada frame
-function update(dt: number): void {
+function update(dt: number, ff: FF): void {
 
 	// ----- Giro y avance/retroceso del cuerpo del tanque (A/D y W/S) -----
 	if (aDown) {
@@ -430,6 +437,20 @@ function update(dt: number): void {
 		aimStart,
 		aimVelocity
 	);
+
+	const cam = computeCamera(
+		state.cameraIndex,
+		state.pose,
+		state.fall.yOffset,
+		aimStart,
+		aimDirection,
+		camEye,
+		camTarget
+	);
+
+	applyViewMatrix(viewMatrix, cam.eye, cam.target);
+	ff.setViewMatrix(viewMatrix);
+	showCrosshair = cam.showCrosshair;
 
 	// Limpiar flags de pulsación única del frame
 	clearInput();
@@ -518,7 +539,7 @@ function run(canvas: HTMLCanvasElement): void {
 		const dt = Math.min((now - last) / 1000, MAX_DT);
 		last = now;
 		processInput();
-		update(dt);
+		update(dt, ff);
 		render(gl, ff, meshes, trajectory);
 		requestAnimationFrame(frame);
     }
