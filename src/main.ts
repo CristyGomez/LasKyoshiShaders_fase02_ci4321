@@ -69,6 +69,13 @@ import { resolveTankObstacles } from './collisions';
 import { OBSTACLES } from './obstacles';
 import { createCrosshair, Crosshair, drawCrosshair } from './crosshair';
 
+import {
+	unlockAudio,
+	playFireSound,
+	playTargetHitSound,
+	playFallSound,
+} from './audioConfig';
+
 // ============================== TIPOS ==============================
 type FF = ReturnType<typeof createFixedFunction>;
 
@@ -263,8 +270,10 @@ let d3Pressed = false;
 
 function setupInput(): void {
 	window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) {
-		e.preventDefault();
+
+		unlockAudio();
+		if (e.code === 'Space' || e.code.startsWith('Arrow')) {
+				e.preventDefault();
 		}
 
 		if (e.code === 'KeyW') wDown = true;
@@ -409,7 +418,12 @@ function update(dt: number, ff: FF): void {
 	resolveTankObstacles(state.pose, TANK_HALF_WIDTH, TANK_HALF_HEIGHT, TANK_HALF_DEPTH, OBSTACLES);
 
   	// caída fuera del suelo 
+	const wasFalling = state.fall.isFalling;
 	checkGroundBoundsAndFall(state.pose, state.fall, GROUND_WIDTH / 2, GROUND_DEPTH / 2, GRAVITY, dt, resetGame);
+
+	if (!wasFalling && state.fall.isFalling) {
+		playFallSound();
+	}
 
 	// Actualización jerárquica del tanque
 	updateTankMatrices(state.pose, state.fall.yOffset);
@@ -421,7 +435,8 @@ function update(dt: number, ff: FF): void {
 		barrelTip(ball.position);
 
 		if (state.fire) {
-		fire(aimDirection, state.power);
+			fire(aimDirection, state.power);
+			playFireSound();
 		}
 	}
 
@@ -432,11 +447,12 @@ function update(dt: number, ff: FF): void {
 		const aliveAfter = targets.filter((t) => t.alive).length;
 
 		if (aliveAfter < aliveBefore) {
-		state.score += (aliveBefore - aliveAfter) * 100;
+			state.score += (aliveBefore - aliveAfter) * 100;
+			playTargetHitSound();
 		}
 
 		if (!stillFlying) {
-		barrelTip(ball.position);
+			barrelTip(ball.position);
 		}
 	}
 
