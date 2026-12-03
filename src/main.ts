@@ -41,13 +41,20 @@ import {
     CRESCENT_WIDTH,
     EMBLEM_CIRCLE_RADIUS,
     EMBLEM_CIRCLE_HEIGHT,
-    POWER_BAR_SIZE
+    POWER_BAR_SIZE, 
+	BODY_TURN_SPEED,
+	DEG,
+	MOVE_SPEED,
+	TURRET_TURN_SPEED,
+	TankPose,
+	checkGroundBoundsAndFall,
+	
 } from './tank';
 import { resetTargets, TARGET_COLOR, TARGET_RADIUS, targets } from './targets';
 import {
 		ball, BALL_COLOR, BALL_RADIUS,
 		fire, updateFlight,
-		launchVelocity, computeTrajectory, TRAJECTORY_MAX_POINTS,
+		launchVelocity, computeTrajectory, TRAJECTORY_MAX_POINTS,GRAVITY
 } from './projectile';
 import { TrajectoryLine, TRAJECTORY_COLOR } from './trajectory';
 
@@ -88,12 +95,12 @@ const identity = mat4.create();
 // se reutiliza para las piezas fijas al cuerpo
 const partMatrix = mat4.create();  
 
-// Limites horizontales para el tanque (Ojo, si cambiamos la camara es posible que tengamos que modificar esto)
-const MAX_X = 3.5
-const MIN_X = -3.5 
+// // Limites horizontales para el tanque (Ojo, si cambiamos la camara es posible que tengamos que modificar esto)
+// const MAX_X = 3.5
+// const MIN_X = -3.5 
 
-// Velocidad del tanque
-const TANK_SPEED = 3
+// // Velocidad del tanque
+// const TANK_SPEED = 3
 
 // limites del cañon
 const MIN_ELEVATION = 5
@@ -182,9 +189,28 @@ function setupScene(ff: FF): void {
 
 //=================================== ESTADO DEL JUEGO ==================================================
 
-// Game state: everything the simulation needs, nothing about WebGL.
-const state = { posX: 0, elevation: 30, power: 1, fire: false };
 
+
+// Game state: everything the simulation needs, nothing about WebGL.
+const state = {
+		pose: {
+		x: 0,
+		z: 0,
+		bodyYawDeg: 0,
+		turretYawDeg: 0,
+		elevationDeg: 30,
+	} as TankPose,
+	power: 1,
+	fire: false,
+	cameraIndex: 0,
+	colorIndex: 0,
+	score: 0,
+	fall: {
+		isFalling: false,
+		yOffset: 0,
+		vy: 0,
+	},
+};
 // Vectores de apoyo para apuntar. Se crean una vez y se reutilizan cada frame.
 const aimDirection = vec3.create(); // hacia donde apunta el cañon (largo 1)
 const aimStart = vec3.create();     // punta del cañon
@@ -197,52 +223,71 @@ let trajectoryCount = 0;
 //=================================== ENTRADA POR TECLADO ===============================================
 
 // Input: the keydown listener only records presses. processInput handles them later, once per frame.
-let spacePressed = false;
+let wDown = false;
+let aDown = false;
+let sDown = false;
+let dDown = false;
 
+let leftDown = false;
+let rightDown = false;
+let upDown = false;
+let downDown = false;
+
+let cPressed = false;
+let vPressed = false;
+let spacePressed = false;
 let rPressed = false;
 let fPressed = false;
-
 let d1Pressed = false;
 let d2Pressed = false;
 let d3Pressed = false;
 
-let upPressed = false;
-let downPressed = false;
-let leftPressed = false;
-let rightPressed = false;
-
 
 function setupInput(): void {
 	window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) {
+		e.preventDefault();
+		}
 
-		if (e.code === 'Space') e.preventDefault(); // stops the page from scrolling
+		if (e.code === 'KeyW') wDown = true;
+		if (e.code === 'KeyA') aDown = true;
+		if (e.code === 'KeyS') sDown = true;
+		if (e.code === 'KeyD') dDown = true;
+
+		if (e.code === 'ArrowLeft') leftDown = true;
+		if (e.code === 'ArrowRight') rightDown = true;
+		if (e.code === 'ArrowUp') upDown = true;
+		if (e.code === 'ArrowDown') downDown = true;
+
+		if (e.repeat) return;
 
 		if (e.code === 'Space') spacePressed = true;
-
-		if (e.code === 'ArrowLeft') leftPressed = true;
-		if (e.code === 'ArrowRight') rightPressed = true;
-		if (e.code === 'ArrowUp') upPressed = true;
-		if (e.code === 'ArrowDown') downPressed = true;
-
-		if (e.repeat) return; // holding a key counts as one press
-
 		if (e.code === 'KeyR') rPressed = true;
 		if (e.code === 'KeyF') fPressed = true;
+		if (e.code === 'KeyC') cPressed = true;
+		if (e.code === 'KeyV') vPressed = true;
 
 		if (e.code === 'Digit1' || e.code === 'Numpad1') d1Pressed = true;
-		if (e.code === 'Digit2'|| e.code === 'Numpad2') d2Pressed = true;
+		if (e.code === 'Digit2' || e.code === 'Numpad2') d2Pressed = true;
 		if (e.code === 'Digit3' || e.code === 'Numpad3') d3Pressed = true;
-		
 	});
 
 	window.addEventListener('keyup', (e) => {
-		if (e.code === 'ArrowLeft') leftPressed = false;
-		if (e.code === 'ArrowRight') rightPressed = false;
-		if (e.code === 'ArrowUp') upPressed = false;
-		if (e.code === 'ArrowDown') downPressed = false;
+		if (e.code === 'KeyW') wDown = false;
+		if (e.code === 'KeyA') aDown = false;
+		if (e.code === 'KeyS') sDown = false;
+		if (e.code === 'KeyD') dDown = false;
+
+		if (e.code === 'ArrowLeft') leftDown = false;
+		if (e.code === 'ArrowRight') rightDown = false;
+		if (e.code === 'ArrowUp') upDown = false;
+		if (e.code === 'ArrowDown') downDown = false;
 	});
-	// Research: key-state polling with edge detection. Store which keys are down, and compare with
-	// the last frame: pressed = down now && !down last frame. When does it fit better than events?
+
+	window.addEventListener('blur', () => {
+		wDown = aDown = sDown = dDown = false;
+		leftDown = rightDown = upDown = downDown = false;
+	});
 }
 
 function clearInput(): void {
@@ -250,6 +295,9 @@ function clearInput(): void {
 
 	rPressed = false;
 	fPressed = false;
+
+	cPressed = false;
+  	vPressed = false;
 
 	d1Pressed = false;
 	d2Pressed = false;
@@ -267,107 +315,125 @@ function processInput(): void {
 	if (d3Pressed) state.power = 3;
 	if (fPressed) state.power = (state.power % 3) + 1; 
 
+	if (cPressed) state.cameraIndex = (state.cameraIndex + 1) % 3;
+  	
+	// if (vPressed) state.colorIndex = (state.colorIndex + 1) % COLOR_VARIANTS.length;
+
 	if (spacePressed) state.fire = true; 
 	if (rPressed) resetGame();
+
 }
 
 function resetGame(): void {
-	state.posX = 0;
-	state.elevation = 30;
+	state.pose.x = 0;
+	state.pose.z = 0;
+	state.pose.bodyYawDeg = 0;
+	state.pose.turretYawDeg = 0;
+	state.pose.elevationDeg = 30;
 	state.power = 1;
 	state.fire = false;
+	state.score = 0;
+	state.fall.isFalling = false;
+	state.fall.yOffset = 0;
+	state.fall.vy = 0;
 	ball.mode = 'ready';
+	state.fall.isFalling = false;
+	state.fall.yOffset = 0;
+	state.fall.vy = 0;
 	resetTargets();
 }
 // Actualiza el estado del juego en cada frame
 function update(dt: number): void {
 
-    // ----- Movimiento horizontal del tanque -----
-    // Calculamos cuanto puede desplazarse en este frame
-    const displacement = TANK_SPEED * dt;
-    if (leftPressed) {
-        state.posX -= displacement;
-    }
-    if (rightPressed) {
-        state.posX += displacement;
-    }
-    // Evitamos que el tanque sobrepase los limites
-    if (state.posX < MIN_X) {
-        state.posX = MIN_X;
-    }
-    if (state.posX > MAX_X) {
-        state.posX = MAX_X;
-    }
+	// ----- Giro y avance/retroceso del cuerpo del tanque (A/D y W/S) -----
+	if (aDown) {
+		state.pose.bodyYawDeg += BODY_TURN_SPEED * dt;
+	}
+	if (dDown) {
+		state.pose.bodyYawDeg -= BODY_TURN_SPEED * dt;
+	}
 
-    // ----- Elevacion del cañon -----
-    // Calculamos cuanto puede cambiar el angulo en este frame
-    const elevationAmount = ELEVATION_SPEED * dt;
+	const moveDir = (wDown ? 1 : 0) - (sDown ? 1 : 0);
+	if (moveDir !== 0) {
+		const yawRad = state.pose.bodyYawDeg * DEG;
+		const forwardX = -Math.sin(yawRad);
+		const forwardZ = -Math.cos(yawRad);
+		const displacement = MOVE_SPEED * moveDir * dt;
 
-    if (upPressed) {
-        state.elevation += elevationAmount;
-    }
-    if (downPressed) {
-        state.elevation -= elevationAmount;
-    }
-    // Limitamos la elevacion entre 5 y 90 grados
-    if (state.elevation < MIN_ELEVATION) {
-        state.elevation = MIN_ELEVATION;
-    }
-    if (state.elevation > MAX_ELEVATION) {
-        state.elevation = MAX_ELEVATION;
-    }
+		state.pose.x += forwardX * displacement;
+		state.pose.z += forwardZ * displacement;
+	}
 
-    // ----- Actualizacion del tanque -----
+	// ----- Rotación de la torreta (Flechas izquierda / derecha) -----
+	if (leftDown) {
+		state.pose.turretYawDeg += TURRET_TURN_SPEED * dt;
+	}
+	if (rightDown) {
+		state.pose.turretYawDeg -= TURRET_TURN_SPEED * dt;
+	}
 
-    //actualizamos las matrices locales y globales de todas las piezas mediante el arbol de escena
-    updateTankMatrices(state.posX, state.elevation);
+	// ----- Elevación del cañón (Flechas arriba / abajo) -----
+	const elevationAmount = ELEVATION_SPEED * dt;
+	if (upDown) {
+		state.pose.elevationDeg += elevationAmount;
+	}
+	if (downDown) {
+		state.pose.elevationDeg	 -= elevationAmount;
+	}
 
-    // Actualizamos los colores de las barras de fuerza
-    updateTankPower(state.power);
+	if (state.pose.elevationDeg < MIN_ELEVATION) {
+		state.pose.elevationDeg = MIN_ELEVATION;
+	}
+	if (state.pose.elevationDeg > MAX_ELEVATION) {
+		state.pose.elevationDeg = MAX_ELEVATION;
+	}
 
-    //obtenemos la direccion actual del cañon
-    barrelDirection(aimDirection);
+  	// caída fuera del suelo 
+	checkGroundBoundsAndFall(state.pose, state.fall, GROUND_WIDTH / 2, GROUND_DEPTH / 2, GRAVITY, dt, resetGame);
 
-    // ----- Proyectil -----
+	// Actualización jerárquica del tanque
+	updateTankMatrices(state.pose, state.fall.yOffset);
+	updateTankPower(state.power);
+	barrelDirection(aimDirection);
 
-    //si la bala esta disponible, acompaña al cañon
-    if (ball.mode === 'ready') {
+	// Proyectil y puntaje
+	if (ball.mode === 'ready') {
+		barrelTip(ball.position);
 
-        //colocamos la bala en la punta del cañon
-        barrelTip(ball.position);
+		if (state.fire) {
+		fire(aimDirection, state.power);
+		}
+	}
 
-        //si el jugador solicito un disparo, lanzamos la bala con la direccion y fuerza actuales
-        if (state.fire) {
-            fire(aimDirection, state.power);
-        }
-    }
+	if (ball.mode === 'flying') {
+		// Guardamos cuántos objetivos estaban vivos antes del paso de vuelo
+		const aliveBefore = targets.filter((t) => t.alive).length;
+		const stillFlying = updateFlight(dt);
+		const aliveAfter = targets.filter((t) => t.alive).length;
 
-    //si la bala esta en el aire, actualizamos su movimiento
-    if (ball.mode === 'flying') {
-        // La funcion devuelve false cuando termina el vuelo
-        const stillFlying = updateFlight(dt);
-        // Si termino el vuelo, regresamos la bala al cañon
-        if (!stillFlying) {
-            barrelTip(ball.position);
-        }
-    }
+		if (aliveAfter < aliveBefore) {
+		state.score += (aliveBefore - aliveAfter) * 100;
+		}
 
-    // consumimos la solicitud de disparo
-    state.fire = false;
+		if (!stillFlying) {
+		barrelTip(ball.position);
+		}
+	}
 
-    // ----- Vista previa de la trayectoria -----
-    //obtenemos la posicion inicial de un posible disparo
-    barrelTip(aimStart);
-    //calculamos la velocidad inicial segun la direccion del cañon y el nivel de fuerza seleccionado
-    launchVelocity(aimVelocity, aimDirection, state.power);
-    //calculamos los puntos que forman la trayectoria
-    trajectoryCount = computeTrajectory(
-        trajectoryPoints,
-        aimStart,
-        aimVelocity
-    );
-    //Limpiamos las entradas que ya fueron procesadas
-    clearInput();
+	state.fire = false;
+
+	// 7. Vista previa de trayectoria
+	barrelTip(aimStart);
+	launchVelocity(aimVelocity, aimDirection, state.power);
+	trajectoryCount = computeTrajectory(
+		trajectoryPoints,
+		aimStart,
+		aimVelocity
+	);
+
+	// Limpiar flags de pulsación única del frame
+	clearInput();
+
 }
 
 // Loop phase 3. Draw the current state. render reads the state and never changes it.

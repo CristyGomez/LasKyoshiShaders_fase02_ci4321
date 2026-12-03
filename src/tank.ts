@@ -8,6 +8,19 @@ import type { FixedFunction } from './vendor/ff/ff';
 
 type Vector3 = readonly [number, number, number];
 
+// Esta es la nueva interfaz que describe la pose del tanque.
+export interface TankPose {
+	x: number;
+	z: number;
+	// cuando esta en 0 el tanque mira hacia -Z
+	bodyYawDeg: number;    
+	// giro horizontal del cañon sobre la torreta 
+	turretYawDeg: number;  
+	// elevación del cañón (5 a 90)
+	elevationDeg: number;  
+}
+
+
 //============================== COLORES ==============================
 
 /** el tanque tanque sera gris oscuro #404045 para cuerpo, torreta y cañón. */
@@ -108,7 +121,7 @@ export const EMBLEM_CIRCLE_OFFSET: Vector3 = [0, EMBLEM_Y, EMBLEM_Z + 0.06];
 
 //============================== MATRICES ==============================
 
-const DEG = Math.PI / 180;
+export const DEG = Math.PI / 180;
 
 // Creamos un nodo para cada pieza principal del tanque
 const baseNode = new SceneNode('Cuerpo');
@@ -198,74 +211,38 @@ for (let i = 0; i < POWER_LEVELS; i++) {
 }
 
 // Actualiza las transformaciones locales de las piezas y luego calcula sus transformaciones globales
-export function updateTankMatrices(
-    new_posX: number,
-    elevationDeg: number
-): void {
+export function updateTankMatrices(pose: TankPose, yOffset = 0): void {
+    const bodyYawRad = pose.bodyYawDeg * DEG;
+    const turretYawRad = pose.turretYawDeg * DEG;
+    const elevationRad = pose.elevationDeg * DEG;
 
-    // Convertimos el angulo de elevacion a radianes
-    const elevationRad = elevationDeg * DEG;
+    //Cuerpo del tanque: posición en (x, z) apoyado en el suelo + yOffset, rotado en Y
+    mat4.fromTranslation(baseNode.localMatrix, [pose.x, BODY_HALF_H + yOffset, pose.z]);
+    mat4.rotateY(baseNode.localMatrix, baseNode.localMatrix, bodyYawRad);
 
-    // 1. Posicion del cuerpo del tanque
-    // Lo elevamos media altura para apoyarlo sobre el suelo
-    mat4.fromTranslation(
-        baseNode.localMatrix,
-        [new_posX, BODY_HALF_H, 0]
-    );
+    //Pivote de torreta: encima del cuerpo, gira en Y (torreta) y luego eleva en X (cañón)
+    mat4.fromTranslation(turretPivotNode.localMatrix, [0, BODY_HALF_H + TURRET_RADIUS, 0]);
+    mat4.rotateY(turretPivotNode.localMatrix, turretPivotNode.localMatrix, turretYawRad);
+    mat4.rotateX(turretPivotNode.localMatrix, turretPivotNode.localMatrix, elevationRad);
 
-    // 2. Posicion del pivote respecto al cuerpo
-    // Lo colocamos encima del cuerpo del tanque
-    mat4.fromTranslation(
-        turretPivotNode.localMatrix,
-        [0, BODY_HALF_H + TURRET_RADIUS, 0]
-    );
+    //Torreta acostada a lo largo del eje X
+    mat4.fromZRotation(turretNode.localMatrix, Math.PI / 2);
 
-    // Aplicamos la elevacion alrededor del eje X
-    mat4.rotateX(
-        turretPivotNode.localMatrix,
-        turretPivotNode.localMatrix,
-        elevationRad
-    );
+    //Cañón apuntando hacia -Z con un extremo unido al pivote
+    mat4.fromXRotation(barrelNode.localMatrix, -Math.PI / 2);
+    mat4.translate(barrelNode.localMatrix, barrelNode.localMatrix, [0, BARREL_LENGTH / 2, 0]);
 
-    // 3. Orientacion de la torreta respecto al pivote
-    // Acostamos el cilindro a lo largo del eje X
-    mat4.fromZRotation(
-        turretNode.localMatrix,
-        Math.PI / 2
-    );
-
-    // 4. Orientacion del cañon respecto al pivote
-    // Acostamos el cilindro para que apunte hacia -Z
-    mat4.fromXRotation(
-        barrelNode.localMatrix,
-        -Math.PI / 2
-    );
-
-    // Desplazamos el cañon media longitud para que uno de sus extremos quede unido al pivote
-    mat4.translate(
-        barrelNode.localMatrix,
-        barrelNode.localMatrix,
-        [0, BARREL_LENGTH / 2, 0]
-    );
-
-    // 5. Actualizamos las matrices globales de todo el arbol, comenzando desde el cuerpo
+    //Propagar matrices por todo el árbol de escena
     baseNode.updateWorldMatrix();
 }
 
+const localTip = vec3.create();
+const localBase = vec3.create();
+
 //punta del cañon en coordenadas globales
 export function barrelTip(out: vec3): vec3 {
-    // Vector que representa la punta del cañon respecto al centro de su cilindro.
-    const localTip = vec3.fromValues(
-        0,BARREL_LENGTH / 2,0
-    );
-    //transformamos la punta del espacio local al espacio global utilizando el nodo del cañon
-    vec3.transformMat4(
-        out,
-        localTip,
-        barrelNode.worldMatrix
-    );
-
-    return out;
+  vec3.set(localTip, 0, BARREL_LENGTH / 2, 0);
+  return vec3.transformMat4(out, localTip, barrelNode.worldMatrix);
 }
 
 // Base del cañon en coordenadas globales
@@ -273,23 +250,14 @@ const barrelBase = vec3.create();
 
 //calcula la direccion hacia donde apunta el cañon
 export function barrelDirection(out: vec3): vec3 {
-    // Vector que representa la base del cañon respecto al centro de su cilindro.
-    const localBase = vec3.fromValues(
-        0, -BARREL_LENGTH / 2, 0
-    );
-    //calculamos la posicion global de la base
-    vec3.transformMat4(
-        barrelBase,
-        localBase,
-        barrelNode.worldMatrix
-    );
-    //calculamos la posicion global de la punta
-    barrelTip(out);
-    // Restamos la base a la punta para obtener la direccion
-    vec3.subtract(out, out, barrelBase);
-    //hacemos que el vector tenga longitud 1
+  vec3.set(localBase, 0, -BARREL_LENGTH / 2, 0);
+  vec3.transformMat4(barrelBase, localBase, barrelNode.worldMatrix);
+  barrelTip(out);
+  vec3.subtract(out, out, barrelBase);
+  if (vec3.length(out) > 1e-6) {
     vec3.normalize(out, out);
-    return out;
+  }
+  return out;
 }
 
 // primero creamos la estructura del tanque y después le asignamos su geometría, estamos reutilizando las mallas que ya tenemos
@@ -362,4 +330,95 @@ export function drawTank(
 ): void {
 
     baseNode.draw(gl, ff);
+}
+
+
+// Nuevas cosntantes del movimiento del tanque, la torreta y el cañón.
+
+// Unidades / seg
+export const MOVE_SPEED = 4.0;        
+// grados / seg
+export const BODY_TURN_SPEED = 90.0;   
+export const TURRET_TURN_SPEED = 90.0; 
+export const ELEVATION_SPEED = 45.0;   
+
+export interface MoveInput {
+  forward: boolean;    // W
+  backward: boolean;   // S
+  turnLeft: boolean;   // A
+  turnRight: boolean;  // D
+  turretLeft: boolean; // ArrowLeft
+  turretRight: boolean;// ArrowRight
+  pitchUp: boolean;    // ArrowUp
+  pitchDown: boolean;  // ArrowDown
+}
+
+export function stepTankPose(pose: TankPose, input: MoveInput, dt: number): void {
+
+  // Girar base del vehículo (A / D)
+  if (input.turnLeft) pose.bodyYawDeg += BODY_TURN_SPEED * dt;
+  if (input.turnRight) pose.bodyYawDeg -= BODY_TURN_SPEED * dt;
+
+  // Avanzar / retroceder en la dirección hacia donde apunta el cuerpo
+  const moveDir = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+  if (moveDir !== 0) {
+    const yawRad = pose.bodyYawDeg * DEG;
+    const forwardX = -Math.sin(yawRad);
+    const forwardZ = -Math.cos(yawRad);
+    const step = MOVE_SPEED * moveDir * dt;
+    pose.x += forwardX * step;
+    pose.z += forwardZ * step;
+  }
+
+  // Rotar torreta (Flechas izquierda / derecha)
+  if (input.turretLeft) pose.turretYawDeg += TURRET_TURN_SPEED * dt;
+  if (input.turretRight) pose.turretYawDeg -= TURRET_TURN_SPEED * dt;
+
+  // Subir / bajar cañón (Flechas arriba / abajo) entre MIN_ELEVATION y MAX_ELEVATION
+  if (input.pitchUp) pose.elevationDeg += ELEVATION_SPEED * dt;
+  if (input.pitchDown) pose.elevationDeg -= ELEVATION_SPEED * dt;
+
+  if (pose.elevationDeg < MIN_ELEVATION) pose.elevationDeg = MIN_ELEVATION;
+  if (pose.elevationDeg > MAX_ELEVATION) pose.elevationDeg = MAX_ELEVATION;
+}
+
+// Caida del tanque
+export interface TankFallState {
+    isFalling: boolean;
+    yOffset: number;
+    vy: number;
+}
+
+export function checkGroundBoundsAndFall(
+        pose: TankPose,
+        fall: TankFallState,
+        halfWidth: number,
+        halfDepth: number,
+        gravity: number,
+        dt: number,
+        onReset: () => void,
+        onFallStart?: () => void
+    ): void {
+
+    
+    const outOfBounds = Math.abs(pose.x) > halfWidth || Math.abs(pose.z) > halfDepth;
+
+    // Se dispara solo en el instante en que cruza el borde
+    if (outOfBounds && !fall.isFalling) {
+        fall.isFalling = true;
+        fall.vy = 0;
+        onFallStart?.();
+    }
+
+    if (fall.isFalling) {
+        fall.vy += gravity * dt;
+        fall.yOffset += fall.vy * dt;
+
+        if (fall.yOffset < -10) {
+            fall.isFalling = false;
+            fall.yOffset = 0;
+            fall.vy = 0;
+            onReset();
+        }
+    }
 }
