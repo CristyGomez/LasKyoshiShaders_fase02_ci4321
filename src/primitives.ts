@@ -20,11 +20,14 @@ export function createBox(gl: WebGL2RenderingContext, width: number, height: num
     // Para cada cara, se crean 4 vertices con la misma normal y 2 triangulos: (0, 1, 2) y (0, 2, 3).
     function face(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3): void {
         
-        // Guardamos cada vertice y su normal, y obtenemos el indice del primer vertice para crear los triangulos.
-        const first_index = box.vertex(...p0, ...n);
-        box.vertex(...p1, ...n);
-        box.vertex(...p2, ...n);
-        box.vertex(...p3, ...n);
+        // Vertice inferior izquierdo de la textura
+        const first_index = box.vertex(...p0, ...n, 0, 0);
+        // Vertice inferior derecho de la textura
+        box.vertex(...p1, ...n, 1, 0);
+        // Vertice superior derecho de la textura
+        box.vertex(...p2, ...n, 1, 1);
+        // Vertice superior izquierdo de la textura
+        box.vertex(...p3, ...n, 0, 1);
 
         // Creamos los dos triangulos de la cara usando los indices de los vertices.
         box.triangle(first_index, first_index + 1, first_index + 2);

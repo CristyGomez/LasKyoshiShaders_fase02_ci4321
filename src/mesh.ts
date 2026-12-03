@@ -6,14 +6,21 @@ import { ATTRIB, type FixedFunction } from './vendor/ff/ff'; //
 
 //============================== CONSTANTES ==============================
 
-// Constantes que describen como estan estructurados los datos de cada vertice
-// Cada vertice tiene 6 floats: 3 de posicion y 3 de normal.
-export const FLOATS_PER_VERTEX = 6;
-// Pasos de un vertice a otro en bytes
-export const STRIDE_BYTES = FLOATS_PER_VERTEX * 4; 
-// offset para la normal dentro de un vertice, en bytes
+// Cada vertice tiene 8 valores:
+// 3 de posicion, 3 de normal y 2 de textura
+export const FLOATS_PER_VERTEX = 8;
+
+// Cada Float32 ocupa 4 bytes.
+// Distancia en bytes entre un vertice y el siguiente
+export const STRIDE_BYTES = FLOATS_PER_VERTEX * 4;
+
+// La normal comienza despues de los 3 valores de posicion
 export const NORMAL_OFFSET_BYTES = 3 * 4;
 
+// Las coordenadas UV comienzan despues de los 3 valores de posicion y los 3 de normal
+export const UV_OFFSET_BYTES = 6 * 4;
+
+// Matriz utilizada para transformar las normales
 const normalMatrix = mat3.create();
 
 // ============================= CLASES ==============================
@@ -26,11 +33,36 @@ export class Mesh {
     vertexCount = 0;
 	vao: WebGLVertexArrayObject | null = null;
 
-    // Agrega un vertice con su posicion y normal. Retorna el indice del vertice agregado.
-    vertex(px: number, py: number, pz: number, nx: number, ny: number, nz: number): number {
-        this.vertices.push(px, py, pz, nx, ny, nz);
-        return this.vertexCount++;
-    }
+    // Agrega un vertice con posicion, normal y coordenadas UV
+	// Retorna el indice del vertice agregado
+	vertex(
+		px: number,
+		py: number,
+		pz: number,
+		nx: number,
+		ny: number,
+		nz: number,
+		u: number = 0,
+		v: number = 0
+	): number {
+
+		// Guardamos la posicion del vertice
+		this.vertices.push(px, py, pz);
+
+		// Guardamos su normal.
+		this.vertices.push(nx, ny, nz);
+
+		// Guardamos sus coordenadas de textura
+		this.vertices.push(u, v);
+
+		// Obtenemos el indice del vertice actual
+		const index = this.vertexCount;
+
+		// Aumentamos la cantidad de vertices
+		this.vertexCount++;
+
+		return index;
+	}
 
     // Agrega un triangulo con los indices de sus vertices.
     triangle(a: number, b: number, c: number): void {
@@ -54,6 +86,12 @@ export class Mesh {
 
 		gl.enableVertexAttribArray(ATTRIB.NORMAL);
 		gl.vertexAttribPointer(ATTRIB.NORMAL, 3, gl.FLOAT, false, STRIDE_BYTES, NORMAL_OFFSET_BYTES);
+
+		// Habilitamos el atributo de coordenadas de textura.
+		gl.enableVertexAttribArray(ATTRIB.UV);
+
+		// Indicamos a WebGL como leer las coordenadas UV.
+		gl.vertexAttribPointer(ATTRIB.UV, 2, gl.FLOAT, false, STRIDE_BYTES, UV_OFFSET_BYTES);
 
 		// Buffer de indices y carga de datos en la GPU
 		const index_buffer = gl.createBuffer()!;
