@@ -119,6 +119,13 @@ export const CRESCENT_OFFSET: Vector3 = [0, EMBLEM_Y, EMBLEM_Z];
 // La circunferencia va dentro del hueco de la media luna, separada de ella.
 export const EMBLEM_CIRCLE_OFFSET: Vector3 = [0, EMBLEM_Y, EMBLEM_Z + 0.06];
 
+//============================== DIMENSIONES DEL TANQUE ==============================
+
+// Semidimensiones del AABB del tanque derivadas de su geo real
+export const TANK_HALF_WIDTH = TRACK_X + TRACK_SIZE[0] / 2;
+export const TANK_HALF_DEPTH = Math.max(BODY_SIZE[2], TRACK_SIZE[2]) / 2;
+export const TANK_HALF_HEIGHT = BODY_HALF_H + EXHAUST_HEIGHT / 2;
+
 //============================== MATRICES ==============================
 
 export const DEG = Math.PI / 180;

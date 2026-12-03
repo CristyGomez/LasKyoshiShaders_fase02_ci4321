@@ -48,16 +48,25 @@ import {
 	TURRET_TURN_SPEED,
 	TankPose,
 	checkGroundBoundsAndFall,
+	TANK_HALF_DEPTH,
+	TANK_HALF_HEIGHT,
+	TANK_HALF_WIDTH,
+
 	
 } from './tank';
+
 import { resetTargets, TARGET_COLOR, TARGET_RADIUS, targets } from './targets';
+
 import {
 		ball, BALL_COLOR, BALL_RADIUS,
 		fire, updateFlight,
 		launchVelocity, computeTrajectory, TRAJECTORY_MAX_POINTS,GRAVITY
 } from './projectile';
+
 import { TrajectoryLine, TRAJECTORY_COLOR } from './trajectory';
 import { CAMERA_MODES, computeCamera, applyViewMatrix } from './cameras';
+import { resolveTankObstacles } from './collisions';
+import { OBSTACLES } from './obstacles';
 
 // ============================== TIPOS ==============================
 type FF = ReturnType<typeof createFixedFunction>;
@@ -241,7 +250,7 @@ let upDown = false;
 let downDown = false;
 
 let cPressed = false;
-let vPressed = false;
+// let vPressed = false;
 let spacePressed = false;
 let rPressed = false;
 let fPressed = false;
@@ -272,7 +281,7 @@ function setupInput(): void {
 		if (e.code === 'KeyR') rPressed = true;
 		if (e.code === 'KeyF') fPressed = true;
 		if (e.code === 'KeyC') cPressed = true;
-		if (e.code === 'KeyV') vPressed = true;
+		// if (e.code === 'KeyV') vPressed = true;
 
 		if (e.code === 'Digit1' || e.code === 'Numpad1') d1Pressed = true;
 		if (e.code === 'Digit2' || e.code === 'Numpad2') d2Pressed = true;
@@ -304,7 +313,7 @@ function clearInput(): void {
 	fPressed = false;
 
 	cPressed = false;
-  	vPressed = false;
+  	// vPressed = false;
 
 	d1Pressed = false;
 	d2Pressed = false;
@@ -394,6 +403,8 @@ function update(dt: number, ff: FF): void {
 	if (state.pose.elevationDeg > MAX_ELEVATION) {
 		state.pose.elevationDeg = MAX_ELEVATION;
 	}
+
+	resolveTankObstacles(state.pose, TANK_HALF_WIDTH, TANK_HALF_HEIGHT, TANK_HALF_DEPTH, OBSTACLES);
 
   	// caída fuera del suelo 
 	checkGroundBoundsAndFall(state.pose, state.fall, GROUND_WIDTH / 2, GROUND_DEPTH / 2, GRAVITY, dt, resetGame);
