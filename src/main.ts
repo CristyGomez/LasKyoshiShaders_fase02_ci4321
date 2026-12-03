@@ -67,6 +67,7 @@ import { TrajectoryLine, TRAJECTORY_COLOR } from './trajectory';
 import { CAMERA_MODES, computeCamera, applyViewMatrix } from './cameras';
 import { resolveTankObstacles } from './collisions';
 import { OBSTACLES } from './obstacles';
+import { createCrosshair, Crosshair, drawCrosshair } from './crosshair';
 
 // ============================== TIPOS ==============================
 type FF = ReturnType<typeof createFixedFunction>;
@@ -123,6 +124,7 @@ const ELEVATION_SPEED = 45;
 const camEye = vec3.create();
 const camTarget = vec3.create();
 const viewMatrix = mat4.create();
+const perspProj = mat4.create();
 let showCrosshair = false;
 
 // ============================== FUNCIONES ==============================
@@ -449,6 +451,14 @@ function update(dt: number, ff: FF): void {
 		aimVelocity
 	);
 
+	const aspect = canvas.height > 0 ? canvas.width / canvas.height : 1;
+	if (aspect > 0) {
+		mat4.perspective(perspProj, Math.PI / 4, aspect, 0.1, 100);
+	} else {
+		mat4.perspective(perspProj, Math.PI / 4, 1, 0.1, 100);
+	}
+	ff.setProjectionMatrix(perspProj);
+
 	const cam = computeCamera(
 		state.cameraIndex,
 		state.pose,
@@ -474,7 +484,7 @@ function update(dt: number, ff: FF): void {
 // const model = mat4.create();
 // const normalMatrix = mat3.create();
 
-function render(gl: WebGL2RenderingContext, ff: FF, meshes: Meshes, trajectory: TrajectoryLine): void {
+function render(gl: WebGL2RenderingContext, ff: FF, meshes: Meshes, trajectory: TrajectoryLine, crosshair: Crosshair): void {
 	
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -498,16 +508,27 @@ function render(gl: WebGL2RenderingContext, ff: FF, meshes: Meshes, trajectory: 
 	// Trayectoria, subimos los puntos calculados en update y dibujamos la linea
 	trajectory.update(gl, trajectoryPoints, trajectoryCount);
 	trajectory.draw(gl, ff, TRAJECTORY_COLOR);
+
+	const aspect = canvas.height > 0 ? canvas.width / canvas.height : 1;
+
+	if (showCrosshair) {
+		drawCrosshair(gl, ff, crosshair, aspect, [1, 1, 1, 1]);
+	} 
+	// En otras cámaras (tercera persona, cenital, etc.) no se dibuja la mira
+	
 }
 
 function run(canvas: HTMLCanvasElement): void {
-	
 	//========= CONSTANTES =========
-    const gl = getContext(canvas);
-    const ff = createFixedFunction(gl, { debug: true });
-	
+	const gl = getContext(canvas);
+	const ff = createFixedFunction(gl, { debug: true });
 
-    // Vamos a crear nuestras mallas las cuales vamos a reutilizar en cada frameal
+	setupState(gl, canvas);
+	setupScene(ff);
+
+	const crosshair = createCrosshair(gl);
+
+	// Vamos a crear nuestras mallas las cuales vamos a reutilizar en cada frameal
 	// Luego lo pasamos a una funcion
 	const meshes = {
 		// Suelo de la escena
@@ -532,29 +553,27 @@ function run(canvas: HTMLCanvasElement): void {
 		// Poryectiles
 		target: createSphere(gl, TARGET_RADIUS),
 		ball: createSphere(gl, BALL_RADIUS),
-	}
+	};
 
 	//Asignamos las mallas creadas a los nodos del tanque
 	setupTankMeshes(meshes);
 
 	const trajectory = new TrajectoryLine(gl, TRAJECTORY_MAX_POINTS);
 
-	setupState(gl, canvas);
-    setupScene(ff);
-    setupInput();
+	setupInput();
 
-    let last: number | null = null; // set by the first frame, so dt starts at 0
-    function frame(now: number): void {
+	let last: number | null = null; // set by the first frame, so dt starts at 0
+	function frame(now: number): void {
 		if (last === null) last = now;
 		// rAF pauses in hidden tabs. On return, (now - last) would be huge, so cap dt.
 		const dt = Math.min((now - last) / 1000, MAX_DT);
 		last = now;
 		processInput();
 		update(dt, ff);
-		render(gl, ff, meshes, trajectory);
+		render(gl, ff, meshes, trajectory, crosshair);
 		requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
+	}
+	requestAnimationFrame(frame);
 }
 
 // Page scaffolding: create the canvas and start the cube.
