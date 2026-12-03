@@ -3,8 +3,8 @@
 import { mat4 } from 'gl-matrix';
 import { ATTRIB, LIGHTING, type Color, type FixedFunction } from './vendor/ff/ff';
 
-// amarillo claro #FFE680, se distingue del cielo y del suelo
-export const TRAJECTORY_COLOR: readonly [number, number, number, number] = [1, 0xe6 / 255, 0x80 / 255, 1];
+// amarillo claro #ff8c1a , se distingue del cielo y del suelo
+export const TRAJECTORY_COLOR: readonly [number, number, number, number] = [0xff / 255, 0x8c / 255, 0x1a / 255, 1];
 
 const identity = mat4.create();
 

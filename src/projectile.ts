@@ -3,8 +3,8 @@ import { vec3 } from 'gl-matrix';
 import { targets, TARGET_RADIUS } from './targets';
 
 // COLORES Y MEDIDAS 
-// esfera negra #0D0D0D 
-export const BALL_COLOR: readonly [number, number, number, number] = [0x0d / 255, 0x0d / 255, 0x0d / 255, 1];
+// esfera naranja  #ff5a0d
+export const BALL_COLOR: readonly [number, number, number, number] = [0xff / 255, 0x5a / 255, 0x0d / 255, 1];;
 
 // radio de la bala, un poco más grande que el cañón (0.1) para que se vea
 export const BALL_RADIUS = 0.15;
