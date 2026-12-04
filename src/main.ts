@@ -75,6 +75,11 @@ import {
 	playFallSound,
 } from './audioConfig';
 
+import fontTextureUrl from './assets/font/round_6x6.png?url';
+import { getCameraMode } from './cameras';
+import { buildGridFontAtlas } from './font';
+import { Hud } from './hud';
+
 // ============================== TIPOS ==============================
 type FF = ReturnType<typeof createFixedFunction>;
 
@@ -133,6 +138,16 @@ const camTarget = vec3.create();
 const viewMatrix = mat4.create();
 const perspProj = mat4.create();
 let showCrosshair = false;
+
+const ROUND_6X6_ROWS = [
+    'ABCDEFGHIJKLM',
+    'NOPQRSTUVWXYZ',
+    'abcdefghijklm',
+    'nopqrstuvwxyz',
+    '0123456789+-=',
+    '()[]{}<>/\\:#%',
+    '!?.,\'"@&$',
+] as const;
 
 // Colores que podemos aplicar a la textura de los objetivos
 const TARGET_TINTS: Color[] = [
@@ -548,7 +563,8 @@ function render(
     trajectory: TrajectoryLine,
     crosshair: Crosshair,
     textures: SceneTextures,
-    obstacleMesh: Mesh,
+	obstacleMesh: Mesh,
+	hud: Hud,
     skyMesh: Mesh
 ): void {
 	
@@ -677,6 +693,8 @@ function render(
 		drawCrosshair(gl, ff, crosshair, aspect, [1, 1, 1, 1]);
 	} 
 	// En otras cámaras (tercera persona, cenital, etc.) no se dibuja la mira
+
+	hud.render(ff, aspect);
 	
 }
 
@@ -684,6 +702,9 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 	//========= CONSTANTES =========
 	const gl = getContext(canvas);
 	const ff = createFixedFunction(gl, { debug: true });
+	const fontTexture = await loadTexture(gl, fontTextureUrl);
+	const fontAtlas = buildGridFontAtlas(gl, fontTexture, ROUND_6X6_ROWS);
+	const hud = new Hud(gl, fontAtlas);
 
 	setupState(gl, canvas);
 	setupScene(ff);
@@ -752,7 +773,16 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 		last = now;
 		processInput();
 		update(dt, ff);
-		render(gl, ff, meshes, trajectory, crosshair, textures, obstacleMesh, skyMesh);
+		const aspect = canvas.height > 0 ? canvas.width / canvas.height : 1;
+		hud.update(
+			{
+				cameraMode: getCameraMode(state.cameraIndex),
+				score: state.score,
+				power: state.power,
+			},
+			aspect
+		);
+		render( gl, ff, meshes, trajectory, crosshair, textures, obstacleMesh, hud, skyMesh);
 		requestAnimationFrame(frame);
 	}
 	requestAnimationFrame(frame);
