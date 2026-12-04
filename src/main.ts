@@ -6,7 +6,7 @@ import sphereTextureUrl from './assets/texture/spheres/cliff_rocks_08_baseColor_
 import skyTextureUrl from './assets/texture/sky/skybox-day.png?url';
 import './style.css';
 import {  mat4, vec3} from 'gl-matrix';
-import {  createFixedFunction, LIGHTING, TEXTURE_2D, TEXTURE_UNIT} from './vendor/ff/ff';
+import {  createFixedFunction, LIGHTING, TEXTURE_2D, TEXTURE_UNIT, Color} from './vendor/ff/ff';
 import { loadTexture } from './textures';
 import {
   CANVAS_HEIGHT,
@@ -134,6 +134,14 @@ const viewMatrix = mat4.create();
 const perspProj = mat4.create();
 let showCrosshair = false;
 
+// Colores que podemos aplicar a la textura de los objetivos
+const TARGET_TINTS: Color[] = [
+    [1, 1, 1, 1],       // Original
+    [1, 0.35, 0.35, 1], // Rojo
+    [0.35, 1, 0.35, 1], // Verde
+    [0.35, 0.55, 1, 1], // Azul
+    [1, 0.8, 0.3, 1]    // Dorado
+];
 // ============================== FUNCIONES ==============================
 
 // Step 1. Get the WebGL2 context.
@@ -261,7 +269,7 @@ let upDown = false;
 let downDown = false;
 
 let cPressed = false;
-// let vPressed = false;
+let vPressed = false;
 let spacePressed = false;
 let rPressed = false;
 let fPressed = false;
@@ -294,7 +302,7 @@ function setupInput(): void {
 		if (e.code === 'KeyR') rPressed = true;
 		if (e.code === 'KeyF') fPressed = true;
 		if (e.code === 'KeyC') cPressed = true;
-		// if (e.code === 'KeyV') vPressed = true;
+		if (e.code === 'KeyV') vPressed = true;
 
 		if (e.code === 'Digit1' || e.code === 'Numpad1') d1Pressed = true;
 		if (e.code === 'Digit2' || e.code === 'Numpad2') d2Pressed = true;
@@ -326,7 +334,7 @@ function clearInput(): void {
 	fPressed = false;
 
 	cPressed = false;
-  	// vPressed = false;
+  	vPressed = false;
 
 	d1Pressed = false;
 	d2Pressed = false;
@@ -346,7 +354,8 @@ function processInput(): void {
 
 	if (cPressed) state.cameraIndex = (state.cameraIndex + 1) % CAMERA_MODES.length;
   	
-	// if (vPressed) state.colorIndex = (state.colorIndex + 1) % COLOR_VARIANTS.length;
+	// Seleccionamos el siguiente tinte al presionar V
+	if (vPressed) {state.colorIndex = (state.colorIndex + 1) % TARGET_TINTS.length; }
 
 	if (spacePressed) state.fire = true; 
 	if (rPressed) resetGame();
@@ -515,7 +524,8 @@ function drawTexturedPart(
     ff: FF,
     mesh: Mesh,
     model: mat4,
-    texture: WebGLTexture
+    texture: WebGLTexture,
+    color: Color = [1, 1, 1, 1]
 ): void {
 
     gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
@@ -523,8 +533,8 @@ function drawTexturedPart(
 
     ff.enable(TEXTURE_2D);
 
-    // Material blanco para conservar el color de la imagen.
-    drawPart(gl, ff, mesh, model, [1, 1, 1, 1]);
+    // Dibujamos la textura combinada con el color seleccionado.
+	drawPart(gl, ff, mesh, model, color);
 
     // Evitamos afectar los siguientes dibujos.
     ff.disable(TEXTURE_2D);
@@ -624,13 +634,19 @@ function render(
 	}
 
 	// Objetivos esféricos texturizados----
+	// Seleccionamos el tinte actual de los objetivos.
+	const targetTint = TARGET_TINTS[state.colorIndex];
 	for (const target of targets) {
-
 		if (!target.alive) {
 			continue;
 		}
 		mat4.fromTranslation(partMatrix, target.position);
-		drawTexturedPart(gl, ff, meshes.target, partMatrix, textures.sphere);
+
+		// Dibujamos la misma textura con el tinte seleccionado.
+		drawTexturedPart(
+			gl, ff, meshes.target,
+			partMatrix, textures.sphere, targetTint
+		);
 	}
 
 	// Proyectil texturizado---
