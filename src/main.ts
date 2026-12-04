@@ -1,8 +1,8 @@
 // Rotating cube, FixedFunction (FF) version.
 import sandTextureUrl from './assets/texture/ground/sand_01_color_1k.png?url';
-import boxTextureUrl from './assets/texture/Box/cliff_rocks_02_baseColor_1k.png?url';
-import projectileTextureUrl from './assets/texture/Projectile/fuego_grande.avif?url';
-import sphereTextureUrl from './assets/texture/Spheres/cliff_rocks_08_baseColor_1k.png?url';
+import boxTextureUrl from './assets/texture/box/cliff_rocks_02_baseColor_1k.png?url';
+import projectileTextureUrl from './assets/texture/projectile/fuego_grande.avif?url';
+import sphereTextureUrl from './assets/texture/spheres/cliff_rocks_08_baseColor_1k.png?url';
 import './style.css';
 import {  mat4, vec3} from 'gl-matrix';
 import {  createFixedFunction, LIGHTING, TEXTURE_2D, TEXTURE_UNIT} from './vendor/ff/ff';
