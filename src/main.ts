@@ -1,5 +1,8 @@
 // Rotating cube, FixedFunction (FF) version.
 import sandTextureUrl from './assets/texture/ground/sand_01_color_1k.png?url';
+import boxTextureUrl from './assets/texture/Box/cliff_rocks_02_baseColor_1k.png?url';
+import projectileTextureUrl from './assets/texture/Projectile/fuego_grande.avif?url';
+import sphereTextureUrl from './assets/texture/Spheres/cliff_rocks_08_baseColor_1k.png?url';
 import './style.css';
 import {  mat4, vec3} from 'gl-matrix';
 import {  createFixedFunction, LIGHTING, TEXTURE_2D, TEXTURE_UNIT} from './vendor/ff/ff';
@@ -52,14 +55,12 @@ import {
 	TANK_HALF_DEPTH,
 	TANK_HALF_HEIGHT,
 	TANK_HALF_WIDTH,
-
-	
 } from './tank';
 
-import { resetTargets, TARGET_COLOR, TARGET_RADIUS, targets } from './targets';
+import { resetTargets, TARGET_RADIUS, targets } from './targets';
 
 import {
-		ball, BALL_COLOR, BALL_RADIUS,
+		ball, BALL_RADIUS,
 		fire, updateFlight,
 		launchVelocity, computeTrajectory, TRAJECTORY_MAX_POINTS,GRAVITY
 } from './projectile';
@@ -501,49 +502,98 @@ function update(dt: number, ff: FF): void {
 // const model = mat4.create();
 // const normalMatrix = mat3.create();
 
+// Texturas utilizadas por los objetos del escenario.
+type SceneTextures = {
+    ground: WebGLTexture;
+    box: WebGLTexture;
+    projectile: WebGLTexture;
+    sphere: WebGLTexture;
+};
+
+// Dibuja una malla utilizando una textura 2D.
+function drawTexturedPart(
+    gl: WebGL2RenderingContext,
+    ff: FF,
+    mesh: Mesh,
+    model: mat4,
+    texture: WebGLTexture
+): void {
+
+    gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+
+    ff.enable(TEXTURE_2D);
+
+    // Material blanco para conservar el color de la imagen.
+    drawPart(gl, ff, mesh, model, [1, 1, 1, 1]);
+
+    // Evitamos afectar los siguientes dibujos.
+    ff.disable(TEXTURE_2D);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+}
+
 function render(
     gl: WebGL2RenderingContext,
     ff: FF,
     meshes: Meshes,
     trajectory: TrajectoryLine,
     crosshair: Crosshair,
-    groundTexture: WebGLTexture
+    textures: SceneTextures,
+	obstacleMesh: Mesh
 ): void {
 	
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
 	// Suelo
-  	// Seleccionamos la unidad de textura de FixedFunction
-	gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
-
-	// Asociamos la textura de arena a esa unidad
-	gl.bindTexture(gl.TEXTURE_2D, groundTexture);
-
-	// Activamos el uso de texturas.
-	ff.enable(TEXTURE_2D);
-
-	// Dibujamos el suelo con un material blanco, para evitar teñir la textura de arena.
-	drawPart(gl, ff, meshes.ground, identity, [1, 1, 1, 1]);
-
-	// Desactivamos las texturas para los siguientes objetos
-	ff.disable(TEXTURE_2D);
-
-	// Desvinculamos la textura del suelo
-	gl.bindTexture(gl.TEXTURE_2D, null);
+  	// Dibujamos el suelo utilizando su textura.
+	drawTexturedPart(
+		gl, ff, meshes.ground,
+		identity, textures.ground
+	);
 
 	// Dibujamos todas las piezas del tanque recorriendo su arbol de escena
 	drawTank(gl, ff);
+	
+	// Dibujamos los obstáculos que siguen activos.
+	for (const obstacle of OBSTACLES) {
 
-	// Objetivos los que siguen vivos.
+		if (obstacle.alive === false) {
+			continue;
+		}
+
+		// Dimensiones completas a partir de las semiextensiones.
+		const width = obstacle.halfExtents[0] * 2;
+		const height = obstacle.halfExtents[1] * 2;
+		const depth = obstacle.halfExtents[2] * 2;
+
+		// Posicionamos y escalamos la caja unitaria.
+		mat4.fromTranslation(partMatrix, obstacle.center);
+
+		mat4.scale(
+			partMatrix,
+			partMatrix,
+			[width, height, depth]
+		);
+
+		drawTexturedPart(
+			gl, ff, obstacleMesh,
+			partMatrix, textures.box
+		);
+}
+
+	// Objetivos esféricos texturizados.
 	for (const target of targets) {
-		if (!target.alive) continue;
+
+		if (!target.alive) {
+			continue;
+		}
 		mat4.fromTranslation(partMatrix, target.position);
-		drawPart(gl, ff, meshes.target, partMatrix, TARGET_COLOR);
+		drawTexturedPart(gl, ff, meshes.target, partMatrix, textures.sphere);
 	}
 
-	// Proyectil
+	// Proyectil texturizado.
 	mat4.fromTranslation(partMatrix, ball.position);
-	drawPart(gl, ff, meshes.ball, partMatrix, BALL_COLOR);
+	drawTexturedPart( gl, ff, meshes.ball, partMatrix, textures.projectile );
 
 	// Trayectoria, subimos los puntos calculados en update y dibujamos la linea
 	trajectory.update(gl, trajectoryPoints, trajectoryCount);
@@ -566,13 +616,16 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 	setupState(gl, canvas);
 	setupScene(ff);
 
-	// Cargamos la textura del suelo una sola vez, antes de comenzar el ciclo de juego.
-	// Cargamos la textura utilizando la URL generada por Vite.
-	const groundTexture = await loadTexture(
-		gl,
-		sandTextureUrl,
-		true
-	);
+	/// Cargamos las texturas una sola vez
+	const textures: SceneTextures = {
+		ground: await loadTexture(gl, sandTextureUrl, true),
+		box: await loadTexture(gl, boxTextureUrl),
+		projectile: await loadTexture(gl, projectileTextureUrl),
+		sphere: await loadTexture(gl, sphereTextureUrl)
+	};
+
+	// Malla reutilizable para todos los obstáculos
+	const obstacleMesh = createBox(gl, 1, 1, 1);
 
 	const crosshair = createCrosshair(gl);
 
@@ -618,7 +671,7 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 		last = now;
 		processInput();
 		update(dt, ff);
-		render(gl, ff, meshes, trajectory, crosshair, groundTexture);
+		render( gl, ff, meshes, trajectory, crosshair, textures, obstacleMesh);
 		requestAnimationFrame(frame);
 	}
 	requestAnimationFrame(frame);

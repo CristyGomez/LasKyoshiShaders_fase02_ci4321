@@ -73,9 +73,19 @@ export function createSphere(gl: WebGL2RenderingContext, radius: number, stacks 
         const ny = Math.cos(phi);
         const nz = Math.sin(phi) * Math.cos(theta);
 
-        // Posicion = punto unitario × radio. Normal = el punto unitario tal cual,
-        // porque en una esfera la normal apunta desde el centro hacia afuera.
-        sphere.vertex(radius * nx, radius * ny, radius * nz, nx, ny, nz);
+        // Coordenadas UV obtenidas a partir de los meridianos y paralelos de la esfera
+        const u = j / slices;
+        const v = 1 - i / stacks;
+
+        // Guardamos posicion, normal y coordenadas UV
+        sphere.vertex(
+            radius * nx,
+            radius * ny,
+            radius * nz,
+            nx, ny, nz,
+            u, v
+        );
+        
         }
     }
 
