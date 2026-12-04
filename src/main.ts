@@ -125,7 +125,7 @@ const MIN_ELEVATION = 5
 const MAX_ELEVATION = 90
 
 // no se si esto funcione
-const ELEVATION_SPEED = 45;
+const ELEVATION_SPEED = 20;
 
 // Vectores y matrices de cámara reutilizables por frame
 const camEye = vec3.create();

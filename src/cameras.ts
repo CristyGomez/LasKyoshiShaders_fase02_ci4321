@@ -26,6 +26,9 @@ const TOP_DOWN_HEIGHT = 24.0;
 const TOP_DOWN_Z_EPSILON = 0.01; 
 
 const FIRST_PERSON_LOOK_AHEAD = 10.0;
+const FIRST_PERSON_BACK_OFFSET = 0.6;
+const FIRST_PERSON_EYE_UP = 0.35;
+const FIRST_PERSON_TARGET_DROP = 1.4;
 
 export function getCameraMode(index: number): CameraMode {
     const safeIndex = ((index % CAMERA_MODES.length) + CAMERA_MODES.length) % CAMERA_MODES.length;
@@ -78,10 +81,20 @@ export function computeCamera(
     }
 
     // FIRST_PERSON
-    vec3.copy(outEye, barrelTipWorld);
     vec3.normalize(tempDir, barrelDirWorld);
+
+    // Ligeramente atrás y arriba de la punta del cañón para ganar perspectiva del arco
+    vec3.set(
+        outEye,
+        barrelTipWorld[0] - tempDir[0] * FIRST_PERSON_BACK_OFFSET,
+        barrelTipWorld[1] + FIRST_PERSON_EYE_UP,
+        barrelTipWorld[2] - tempDir[2] * FIRST_PERSON_BACK_OFFSET
+    );
+
+    // Miramos hacia adelante a lo largo del cañón pero un poco más abajo para ver cómo cae la parábola
     vec3.scale(tempOffset, tempDir, FIRST_PERSON_LOOK_AHEAD);
     vec3.add(outTarget, outEye, tempOffset);
+    outTarget[1] -= FIRST_PERSON_TARGET_DROP;
 
     return { mode, eye: outEye, target: outTarget, showCrosshair: true };
 }
