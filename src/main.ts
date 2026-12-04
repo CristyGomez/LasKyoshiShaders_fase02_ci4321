@@ -553,13 +553,9 @@ function render(
     trajectory: TrajectoryLine,
     crosshair: Crosshair,
     textures: SceneTextures,
-<<<<<<< HEAD
 	obstacleMesh: Mesh,
-	hud: Hud
-=======
-    obstacleMesh: Mesh,
+	hud: Hud,
     skyMesh: Mesh
->>>>>>> 928771f604245aff3c2dda1f19e882f1d0c61b43
 ): void {
 	
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -761,7 +757,6 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 		last = now;
 		processInput();
 		update(dt, ff);
-<<<<<<< HEAD
 		const aspect = canvas.height > 0 ? canvas.width / canvas.height : 1;
 		hud.update(
 			{
@@ -771,10 +766,7 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 			},
 			aspect
 		);
-		render( gl, ff, meshes, trajectory, crosshair, textures, obstacleMesh, hud);
-=======
-		render(gl, ff, meshes, trajectory, crosshair, textures, obstacleMesh, skyMesh);
->>>>>>> 928771f604245aff3c2dda1f19e882f1d0c61b43
+		render( gl, ff, meshes, trajectory, crosshair, textures, obstacleMesh, hud, skyMesh);
 		requestAnimationFrame(frame);
 	}
 	requestAnimationFrame(frame);
