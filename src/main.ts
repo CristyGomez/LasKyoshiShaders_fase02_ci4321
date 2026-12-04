@@ -3,6 +3,7 @@ import sandTextureUrl from './assets/texture/ground/sand_01_color_1k.png?url';
 import boxTextureUrl from './assets/texture/box/cliff_rocks_02_baseColor_1k.png?url';
 import projectileTextureUrl from './assets/texture/projectile/fuego_grande.avif?url';
 import sphereTextureUrl from './assets/texture/spheres/cliff_rocks_08_baseColor_1k.png?url';
+import skyTextureUrl from './assets/texture/sky/skybox-day.png?url';
 import './style.css';
 import {  mat4, vec3} from 'gl-matrix';
 import {  createFixedFunction, LIGHTING, TEXTURE_2D, TEXTURE_UNIT} from './vendor/ff/ff';
@@ -11,21 +12,16 @@ import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CLEAR_COLOR,
-
 //   NORMAL_OFFSET_BYTES,
 //   STRIDE_BYTES,
-
   GROUND_WIDTH,
   GROUND_DEPTH,
-
   CAMERA_EYE,
   CAMERA_TARGET,
 
 } from './constants';
-
 import { createPlane, createBox, createCylinder, createCrescent, createSphere } from './primitives';
 import { Mesh, drawPart } from './mesh';
-
 import {
     updateTankMatrices,
     setupTankMeshes,
@@ -510,6 +506,7 @@ type SceneTextures = {
     box: WebGLTexture;
     projectile: WebGLTexture;
     sphere: WebGLTexture;
+    sky: WebGLTexture;
 };
 
 // Dibuja una malla utilizando una textura 2D.
@@ -541,22 +538,65 @@ function render(
     trajectory: TrajectoryLine,
     crosshair: Crosshair,
     textures: SceneTextures,
-	obstacleMesh: Mesh
+    obstacleMesh: Mesh,
+    skyMesh: Mesh
 ): void {
 	
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-	// Suelo
+	//cuelo-----
+	// Guardamos estados que modificaremos temporalmente
+	const cullWasEnabled = gl.isEnabled(gl.CULL_FACE);
+	const previousDepthMask = gl.getParameter(gl.DEPTH_WRITEMASK);
+
+	// El cielo no debe escribir profundidad, porque solo actúa como fondo del escenario
+	gl.depthMask(false);
+
+	// Queremos ver la esfera por dentro, así que desactivamos el culling momentáneamente
+	gl.disable(gl.CULL_FACE);
+
+	// Desactivamos la iluminación para que la textura del cielo se vea con sus colores originales
+	ff.disable(LIGHTING);
+
+	// Radio inferior al plano lejano de la cámara
+	const skyRadius = 60;
+	// Copiamos la matriz de vista de la cámara activa
+	const skyView = mat4.clone(viewMatrix);
+	// Eliminamos únicamente su traslación
+	skyView[12] = 0;
+	skyView[13] = 0;
+	skyView[14] = 0;
+
+	// Conservamos la orientación de la cámara
+	ff.setViewMatrix(skyView);
+
+	// Centramos la esfera en el origen
+	mat4.identity(partMatrix);
+
+	// Escalamos la esfera unitaria
+	mat4.scale( partMatrix, partMatrix, [skyRadius, skyRadius, skyRadius]);
+
+	drawTexturedPart( gl, ff, skyMesh, partMatrix, textures.sky);
+	// Recuperamos la vista original para dibujar el mundo
+	ff.setViewMatrix(viewMatrix);
+
+	// Restauramos los estados
+	ff.enable(LIGHTING);
+	// Utilizamos blanco para evitar teñir la textura del cielo
+	ff.setColor([1, 1, 1, 1]);
+	gl.depthMask(previousDepthMask);
+	if (cullWasEnabled) {
+		gl.enable(gl.CULL_FACE);
+	}
+
+	// Suelo-----
   	// Dibujamos el suelo utilizando su textura.
-	drawTexturedPart(
-		gl, ff, meshes.ground,
-		identity, textures.ground
-	);
+	drawTexturedPart( gl, ff, meshes.ground, identity, textures.ground);
 
 	// Dibujamos todas las piezas del tanque recorriendo su arbol de escena
 	drawTank(gl, ff);
 	
-	// Dibujamos los obstáculos que siguen activos.
+	// Dibujamos los obstáculos que siguen activos----
 	for (const obstacle of OBSTACLES) {
 
 		if (obstacle.alive === false) {
@@ -581,9 +621,9 @@ function render(
 			gl, ff, obstacleMesh,
 			partMatrix, textures.box
 		);
-}
+	}
 
-	// Objetivos esféricos texturizados.
+	// Objetivos esféricos texturizados----
 	for (const target of targets) {
 
 		if (!target.alive) {
@@ -593,18 +633,24 @@ function render(
 		drawTexturedPart(gl, ff, meshes.target, partMatrix, textures.sphere);
 	}
 
-	// Proyectil texturizado.
+	// Proyectil texturizado---
 	mat4.fromTranslation(partMatrix, ball.position);
 	drawTexturedPart( gl, ff, meshes.ball, partMatrix, textures.projectile );
 
 	// Trayectoria, subimos los puntos calculados en update y dibujamos la linea
 	trajectory.update(gl, trajectoryPoints, trajectoryCount);
 	trajectory.draw(gl, ff, TRAJECTORY_COLOR);
+
+	// Restauramos el color neutral para evitar
+	// teñir otros objetos texturizados.
+	ff.setColor([1, 1, 1, 1]);
 	
 	// Si la trayectoria choca con un objetivo, dibujamos una cubo amarilla en el punto de impacto
 	if (hasTrajectoryHit) {
 		mat4.fromTranslation(partMatrix, trajectoryHitPoint);
 		ff.disable(LIGHTING);
+		// Color blanco para no teñir la textura cuando la iluminación está desactivada
+		ff.setColor([1, 1, 1, 1]);
 		drawPart(gl, ff, meshes.hitMarker, partMatrix, [1, 0.92, 0.25, 1]);
 		ff.enable(LIGHTING);
 	}
@@ -628,11 +674,17 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 
 	/// Cargamos las texturas una sola vez
 	const textures: SceneTextures = {
-		ground: await loadTexture(gl, sandTextureUrl, true),
-		box: await loadTexture(gl, boxTextureUrl),
-		projectile: await loadTexture(gl, projectileTextureUrl),
-		sphere: await loadTexture(gl, sphereTextureUrl)
+    ground: await loadTexture(gl, sandTextureUrl, true),
+    box: await loadTexture(gl, boxTextureUrl),
+    projectile: await loadTexture(gl, projectileTextureUrl),
+    sphere: await loadTexture(gl, sphereTextureUrl),
+    sky: await loadTexture(gl, skyTextureUrl)
 	};
+
+	// Malla reutilizable para el cielo.
+	// Usamos una esfera porque la textura del cielo
+	// se proyecta bien sobre una superficie esférica.
+	const skyMesh = createSphere(gl, 1, 32, 16);
 
 	// Malla reutilizable para todos los obstáculos
 	const obstacleMesh = createBox(gl, 1, 1, 1);
@@ -684,7 +736,7 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 		last = now;
 		processInput();
 		update(dt, ff);
-		render( gl, ff, meshes, trajectory, crosshair, textures, obstacleMesh);
+		render(gl, ff, meshes, trajectory, crosshair, textures, obstacleMesh, skyMesh);
 		requestAnimationFrame(frame);
 	}
 	requestAnimationFrame(frame);
