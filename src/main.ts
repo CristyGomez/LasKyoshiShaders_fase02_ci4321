@@ -1,7 +1,9 @@
 // Rotating cube, FixedFunction (FF) version.
+import sandTextureUrl from './assets/texture/ground/sand_01_color_1k.png?url';
 import './style.css';
 import {  mat4, vec3} from 'gl-matrix';
-import {  createFixedFunction, LIGHTING } from './vendor/ff/ff';
+import {  createFixedFunction, LIGHTING, TEXTURE_2D, TEXTURE_UNIT} from './vendor/ff/ff';
+import { loadTexture } from './textures';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
@@ -10,7 +12,6 @@ import {
 //   NORMAL_OFFSET_BYTES,
 //   STRIDE_BYTES,
 
-  GROUND_COLOR,
   GROUND_WIDTH,
   GROUND_DEPTH,
 
@@ -500,12 +501,35 @@ function update(dt: number, ff: FF): void {
 // const model = mat4.create();
 // const normalMatrix = mat3.create();
 
-function render(gl: WebGL2RenderingContext, ff: FF, meshes: Meshes, trajectory: TrajectoryLine, crosshair: Crosshair): void {
+function render(
+    gl: WebGL2RenderingContext,
+    ff: FF,
+    meshes: Meshes,
+    trajectory: TrajectoryLine,
+    crosshair: Crosshair,
+    groundTexture: WebGLTexture
+): void {
 	
 	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
 	// Suelo
-  	drawPart(gl, ff, meshes.ground, identity, GROUND_COLOR);
+  	// Seleccionamos la unidad de textura de FixedFunction
+	gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+
+	// Asociamos la textura de arena a esa unidad
+	gl.bindTexture(gl.TEXTURE_2D, groundTexture);
+
+	// Activamos el uso de texturas.
+	ff.enable(TEXTURE_2D);
+
+	// Dibujamos el suelo con un material blanco, para evitar teñir la textura de arena.
+	drawPart(gl, ff, meshes.ground, identity, [1, 1, 1, 1]);
+
+	// Desactivamos las texturas para los siguientes objetos
+	ff.disable(TEXTURE_2D);
+
+	// Desvinculamos la textura del suelo
+	gl.bindTexture(gl.TEXTURE_2D, null);
 
 	// Dibujamos todas las piezas del tanque recorriendo su arbol de escena
 	drawTank(gl, ff);
@@ -534,13 +558,21 @@ function render(gl: WebGL2RenderingContext, ff: FF, meshes: Meshes, trajectory: 
 	
 }
 
-function run(canvas: HTMLCanvasElement): void {
+async function run(canvas: HTMLCanvasElement): Promise<void> {
 	//========= CONSTANTES =========
 	const gl = getContext(canvas);
 	const ff = createFixedFunction(gl, { debug: true });
 
 	setupState(gl, canvas);
 	setupScene(ff);
+
+	// Cargamos la textura del suelo una sola vez, antes de comenzar el ciclo de juego.
+	// Cargamos la textura utilizando la URL generada por Vite.
+	const groundTexture = await loadTexture(
+		gl,
+		sandTextureUrl,
+		true
+	);
 
 	const crosshair = createCrosshair(gl);
 
@@ -586,7 +618,7 @@ function run(canvas: HTMLCanvasElement): void {
 		last = now;
 		processInput();
 		update(dt, ff);
-		render(gl, ff, meshes, trajectory, crosshair);
+		render(gl, ff, meshes, trajectory, crosshair, groundTexture);
 		requestAnimationFrame(frame);
 	}
 	requestAnimationFrame(frame);
@@ -595,4 +627,6 @@ function run(canvas: HTMLCanvasElement): void {
 // Page scaffolding: create the canvas and start the cube.
 const canvas = document.createElement('canvas');
 document.getElementById('stage')!.append(canvas);
-run(canvas);
+run(canvas).catch((error) => {
+    console.error('Error al inicializar el juego:', error);
+});

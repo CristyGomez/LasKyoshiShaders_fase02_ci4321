@@ -178,22 +178,47 @@ export function createCylinder(gl: WebGL2RenderingContext, radius: number, heigh
 }
 
 
-//Plano horizontal (y = 0), de tamaño width (x) × depth (z)
-export function createPlane(gl: WebGL2RenderingContext, width: number, depth: number): Mesh {
+// Plano horizontal (y = 0), de tamaño width (x) × depth (z)
+export function createPlane(
+    gl: WebGL2RenderingContext,
+    width: number,
+    depth: number
+): Mesh {
 
     const plane = new Mesh();
 
+    // Semidimensiones del plano
     const w = width / 2;
     const d = depth / 2;
 
-    // Las 4 esquinas, en sentido antihorario vistas desde arriba.
-    // Todas tienen la normal (0, 1, 0) porque el plano mira hacia el cielo.
-    const index_v0 = plane.vertex(-w, 0, d, 0, 1, 0);    // frente-izquierda
-    plane.vertex(w, 0, d, 0, 1, 0);                      // frente-derecha   
-    plane.vertex(w, 0, -d, 0, 1, 0);                     // atrás-derecha    
-    plane.vertex(-w, 0, -d, 0, 1, 0);                    // atrás-izquierda  
+    // Tamaño de cada repeticion de la textura dentro del mundo.
+    const tileSize = 4;
 
-    // Dos triangulos que comparten la diagonal v0–v2, 
+    // Cantidad de repeticiones por cada eje
+    const repeatU = width / tileSize;
+    const repeatV = depth / tileSize;
+
+    // Frente-izquierda
+    const index_v0 = plane.vertex(
+        -w, 0, d, 0, 1, 0, 0, 0
+    );
+
+    // Frente-derecha
+    plane.vertex(
+        w, 0, d, 0, 1, 0, repeatU, 0
+    );
+
+    // Atras-derecha
+    plane.vertex(
+        w, 0, -d, 0, 1, 0, repeatU, repeatV
+    );
+
+    // Atras-izquierda
+    plane.vertex(
+        -w, 0, -d, 0, 1, 0, 0, repeatV
+    );
+
+    // Dos triangulos que comparten la diagonal v0-v2
     plane.triangle(index_v0, index_v0 + 1, index_v0 + 2);
     plane.triangle(index_v0, index_v0 + 2, index_v0 + 3);
 
