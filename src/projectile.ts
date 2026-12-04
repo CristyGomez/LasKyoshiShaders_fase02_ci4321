@@ -118,3 +118,39 @@ export function computeTrajectory(out: Float32Array, p0: vec3, v0: vec3): number
     }
     return count;
 }
+
+// Revisa si la parabola de la bala choca con algun objetivo vivo
+export function findTrajectoryTargetHit(points: Float32Array, count: number, outPoint: vec3): boolean {
+    
+    // La distancia al cuadrado 
+    const hitDistSq = HIT_DISTANCE * HIT_DISTANCE;
+
+    // Recorremos todos los puntos de la parabola y todos los objetivos vivos
+    for (let i = 0; i < count; i++) {
+
+        // Coordenadas del punto de la parabola
+        const px = points[i * 3 + 0];
+        const py = points[i * 3 + 1];
+        const pz = points[i * 3 + 2];
+
+        // Recorremos todos los objetivos vivos
+        for (const target of targets) {
+
+            // Si el objetivo ya fue destruido, lo ignoramos
+            if (!target.alive) continue;
+
+            // Calculamos la distancia al cuadrado entre el punto de la parabola y el centro del objetivo
+            const dx = px - target.position[0];
+            const dy = py - target.position[1];
+            const dz = pz - target.position[2];
+
+            // Si la distancia es menor que la suma de los radios, hay colision
+            if (dx * dx + dy * dy + dz * dz <= hitDistSq) {
+                vec3.set(outPoint, px, py, pz);
+                return true;
+            }
+        }
+    }
+
+    return false;
+}

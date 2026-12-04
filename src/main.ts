@@ -62,7 +62,8 @@ import { resetTargets, TARGET_RADIUS, targets } from './targets';
 import {
 		ball, BALL_RADIUS,
 		fire, updateFlight,
-		launchVelocity, computeTrajectory, TRAJECTORY_MAX_POINTS,GRAVITY
+		launchVelocity, computeTrajectory, TRAJECTORY_MAX_POINTS,GRAVITY,
+		findTrajectoryTargetHit
 } from './projectile';
 
 import { TrajectoryLine, TRAJECTORY_COLOR } from './trajectory';
@@ -103,6 +104,7 @@ interface Meshes {
 	powerBar: Mesh;
 	target: Mesh;
 	ball: Mesh;
+	hitMarker: Mesh;
 
 }
 
@@ -127,7 +129,7 @@ const MIN_ELEVATION = 5
 const MAX_ELEVATION = 90
 
 // no se si esto funcione
-const ELEVATION_SPEED = 45;
+const ELEVATION_SPEED = 20;
 
 // Vectores y matrices de cámara reutilizables por frame
 const camEye = vec3.create();
@@ -246,6 +248,8 @@ const aimVelocity = vec3.create();  // velocidad que tendria la bala si disparam
 // Puntos de la linea de trayectoria (x, y, z por punto) y cuantos se usan.
 const trajectoryPoints = new Float32Array(TRAJECTORY_MAX_POINTS * 3);
 let trajectoryCount = 0;
+const trajectoryHitPoint = vec3.create();
+let hasTrajectoryHit = false;
 
 //=================================== ENTRADA POR TECLADO ===============================================
 
@@ -463,11 +467,9 @@ function update(dt: number, ff: FF): void {
 	// 7. Vista previa de trayectoria
 	barrelTip(aimStart);
 	launchVelocity(aimVelocity, aimDirection, state.power);
-	trajectoryCount = computeTrajectory(
-		trajectoryPoints,
-		aimStart,
-		aimVelocity
-	);
+	trajectoryCount = computeTrajectory(trajectoryPoints, aimStart, aimVelocity);
+
+	hasTrajectoryHit = findTrajectoryTargetHit(trajectoryPoints, trajectoryCount, trajectoryHitPoint);
 
 	const aspect = canvas.height > 0 ? canvas.width / canvas.height : 1;
 	if (aspect > 0) {
@@ -598,6 +600,14 @@ function render(
 	// Trayectoria, subimos los puntos calculados en update y dibujamos la linea
 	trajectory.update(gl, trajectoryPoints, trajectoryCount);
 	trajectory.draw(gl, ff, TRAJECTORY_COLOR);
+	
+	// Si la trayectoria choca con un objetivo, dibujamos una cubo amarilla en el punto de impacto
+	if (hasTrajectoryHit) {
+		mat4.fromTranslation(partMatrix, trajectoryHitPoint);
+		ff.disable(LIGHTING);
+		drawPart(gl, ff, meshes.hitMarker, partMatrix, [1, 0.92, 0.25, 1]);
+		ff.enable(LIGHTING);
+	}
 
 	const aspect = canvas.height > 0 ? canvas.width / canvas.height : 1;
 
@@ -654,6 +664,9 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
 		// Poryectiles
 		target: createSphere(gl, TARGET_RADIUS),
 		ball: createSphere(gl, BALL_RADIUS),
+
+		// Indicador de impacto de trayectoria
+		hitMarker: createBox(gl, 0.15, 0.15, 0.15),
 	};
 
 	//Asignamos las mallas creadas a los nodos del tanque

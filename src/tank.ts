@@ -346,8 +346,8 @@ export function drawTank(
 export const MOVE_SPEED = 4.0;        
 // grados / seg
 export const BODY_TURN_SPEED = 90.0;   
-export const TURRET_TURN_SPEED = 90.0; 
-export const ELEVATION_SPEED = 45.0;   
+export const TURRET_TURN_SPEED = 30.0; 
+export const ELEVATION_SPEED = 30.0;   
 
 export interface MoveInput {
   forward: boolean;    // W
